@@ -17,7 +17,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: rustup toolchain install 1.99.0 --profile minimal
       - run: node install-forge.mjs
-      - run: npm run generate
-      - run: npm run check
+      - run: node generate.mjs --out "$RUNNER_TEMP/generated"
+      - run: node generate.mjs --check --out "$RUNNER_TEMP/generated"
       - run: npm test
+        env:
+          GENERATED_DIR: ${{ runner.temp }}/generated
       - run: node --test test/*.test.mjs

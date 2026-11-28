@@ -7,11 +7,5 @@
     "generate": "node generate.mjs",
     "check": "node generate.mjs --check",
     "test": "node test.mjs"
-  },
-  "devDependencies": {
-    "@modelcontextprotocol/sdk": "1.32.1",
-    "@modelcontextprotocol/server": "2.4.0",
-    "@types/node": "26.6.5",
-    "typescript": "7.0.2"
   }
 }

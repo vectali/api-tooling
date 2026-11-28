@@ -1,16 +1,12 @@
-import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
 import { resolve } from "node:path";
-
-const root = import.meta.dirname;
-const generated = process.env.GENERATED_DIR ?? resolve(root, "generated");
-
-for (const target of ["typescript", "cli", "mcp"]) {
-  const cwd = resolve(generated, target);
-  execFileSync("npm", ["ci", "--ignore-scripts"], { cwd, stdio: "inherit" });
-  execFileSync("npm", ["test"], { cwd, stdio: "inherit" });
+import { registry } from "./registry.mjs";
+import { testDistribution } from "./test-distribution.mjs";
+const generated =
+  process.env.GENERATED_DIR ?? resolve(import.meta.dirname, "generated");
+const targets = process.env.TEST_TARGETS?.split(",") ?? Object.keys(registry);
+assert.ok(targets.length > 0);
+for (const target of targets) {
+  console.log(`Testing ${target}`);
+  await testDistribution(target, resolve(generated, target));
 }
-
-execFileSync("python3", ["-m", "unittest", "discover", "-s", "tests"], {
-  cwd: resolve(generated, "python"),
-  stdio: "inherit",
-});

@@ -11,6 +11,9 @@ import { resolve, join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { registry } from "./registry.mjs";
+import { generatorLock } from "./openapi-generator.mjs";
+import { generateAdditional } from "./generate-additional.mjs";
 
 const root = import.meta.dirname;
 const check = process.argv.includes("--check");
@@ -18,7 +21,7 @@ const option = (name, fallback) =>
   process.argv.includes(name)
     ? process.argv[process.argv.indexOf(name) + 1]
     : fallback;
-const releaseVersion = option("--version", "0.1.1");
+const releaseVersion = option("--version", "0.2.0");
 if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(releaseVersion))
   throw new Error("Expected a release version");
 const sourceManifest = option("--manifest", undefined);
@@ -84,7 +87,19 @@ async function files(dir) {
   const result = [];
 
   for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (["node_modules", "dist", "__pycache__"].includes(entry.name)) continue;
+    if (
+      [
+        "node_modules",
+        "dist",
+        "__pycache__",
+        "target",
+        "bin",
+        "obj",
+        "vendor",
+        ".bundle",
+      ].includes(entry.name)
+    )
+      continue;
     const p = join(dir, entry.name);
 
     if (entry.isDirectory()) result.push(...(await files(p)));
@@ -108,6 +123,23 @@ const provenance = {
   license_sha256: hash(await readFile(resolve(root, "LICENSE"))),
   schema_sha256: hash(await readFile(source)),
   forge: lock,
+  openapi_generator: generatorLock,
+  registry_sha256: hash(await readFile(resolve(root, "targets.json"))),
+  configurations: Object.fromEntries(
+    await Promise.all(
+      (await files(resolve(root, "config"))).map(async (file) => [
+        relative(root, file),
+        hash(await readFile(file)),
+      ]),
+    ),
+  ),
+  examples_sha256: hash(await readFile(resolve(root, "sdk-examples.mjs"))),
+  schema_projection_sha256: hash(
+    await readFile(resolve(root, "schema-projection.mjs")),
+  ),
+  additional_generator_sha256: hash(
+    await readFile(resolve(root, "generate-additional.mjs")),
+  ),
   release_version: releaseVersion,
   ...(release ? { release } : {}),
   templates: templateHashes,
@@ -117,7 +149,7 @@ await rm(output, { recursive: true, force: true });
 
 await mkdir(output, { recursive: true });
 
-const dirs = ["openapi", "typescript", "cli", "mcp", "python"];
+const dirs = Object.keys(registry);
 const license = await readFile(resolve(root, "LICENSE"), "utf8");
 
 const tsConfig = {
@@ -151,7 +183,9 @@ async function put(dir, path, body) {
 }
 
 /* oxlint-enable anti-slop/no-runtime-typeof */
-for (const dir of dirs) {
+for (const dir of dirs.filter(
+  (name) => registry[name].generator !== "openapi-generator",
+)) {
   await mkdir(resolve(output, dir), { recursive: true });
   await put(dir, "LICENSE", license);
   await put(dir, "provenance.json", provenance);
@@ -398,6 +432,14 @@ for (const dir of ["typescript", "cli", "mcp"]) {
   packageLock.packages[""].version = releaseVersion;
   await put(dir, "package-lock.json", packageLock);
 }
+
+await generateAdditional({ source, output, version: releaseVersion, license });
+for (const dir of dirs)
+  await put(dir, "provenance.json", {
+    ...provenance,
+    target: dir,
+    generator: registry[dir].generator,
+  });
 
 if (check) {
   const expected = resolve(option("--out", resolve(root, "generated")));

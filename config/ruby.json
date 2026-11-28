@@ -1,0 +1,9 @@
+{
+  "library": "faraday",
+  "gemName": "vectali",
+  "moduleName": "Vectali",
+  "gemAuthor": "Vectali",
+  "gemAuthorEmail": "support@vectali.com",
+  "gemLicense": "Apache-2.0",
+  "disallowAdditionalPropertiesIfNotPresent": false
+}

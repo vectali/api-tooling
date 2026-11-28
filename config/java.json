@@ -1,0 +1,10 @@
+{
+  "library": "native",
+  "groupId": "com.vectali",
+  "artifactId": "vectali-java",
+  "invokerPackage": "com.vectali.client",
+  "apiPackage": "com.vectali.client.api",
+  "modelPackage": "com.vectali.client.model",
+  "openApiNullable": false,
+  "disallowAdditionalPropertiesIfNotPresent": false
+}

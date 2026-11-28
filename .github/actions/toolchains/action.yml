@@ -1,0 +1,37 @@
+name: SDK toolchains
+description: Install the supported SDK language toolchains for contract tests
+inputs:
+  target:
+    description: Registry target, or all for central generation
+    required: false
+    default: all
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@60d2c8e17ef7d5b15559388ab6e3266c0092e942
+      if: inputs.target == 'all' || inputs.target == 'java'
+      with:
+        distribution: temurin
+        java-version: "21"
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+      if: inputs.target == 'all' || inputs.target == 'go'
+      with:
+        go-version: "1.26.5"
+        cache: false
+    - uses: actions/setup-dotnet@84bc3a34519322cd6465f8cc051e51a2e457dff7
+      if: inputs.target == 'all' || inputs.target == 'csharp'
+      with:
+        dotnet-version: "10.0.404"
+    - uses: ruby/setup-ruby@4a4d86c625a3e1e36d6447d8960d15fab4fbedb6
+      if: inputs.target == 'all' || inputs.target == 'ruby'
+      with:
+        ruby-version: "4.0.1"
+        bundler: "4.0.3"
+        bundler-cache: false
+    - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+      if: inputs.target == 'all' || inputs.target == 'php'
+      with:
+        php-version: "8.4"
+        extensions: curl, mbstring
+        tools: composer
+        coverage: none

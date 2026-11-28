@@ -3,10 +3,7 @@
   "revision": "be2b6ec21b431b37c49f81782cb41f71f4bcc695",
   "version": "0.3.0",
   "rust": "1.99.0",
-  "targets": [
-    "ts",
-    "mcp"
-  ],
+  "targets": ["ts", "mcp"],
   "upstream_repository": "https://github.com/cloudflare/forge.git",
   "upstream_revision": "8b5edc30de709c25e9cd5379ef08a93c57aacfa7",
   "patch_pr": "https://github.com/cloudflare/forge/pull/184"

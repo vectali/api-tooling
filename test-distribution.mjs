@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { delimiter, resolve } from "node:path";
+import { registry } from "./registry.mjs";
+import { javaBinary } from "./openapi-generator.mjs";
+import { withFixture } from "./verification-fixture.mjs";
+
+function run(program, args, cwd, env = {}) {
+  return new Promise((res, rej) => {
+    const child = spawn(program, args, {
+      cwd,
+      env: { ...process.env, ...env },
+      stdio: "inherit",
+    });
+    child.on("error", rej);
+    child.on("exit", (code) =>
+      code === 0 ? res() : rej(new Error(`${program} exited ${code}`)),
+    );
+  });
+}
+export async function testDistribution(target, cwd) {
+  assert.ok(Object.hasOwn(registry, target), "Unknown SDK target");
+  const preset = registry[target].test;
+  const exec = (p, a, env) => run(p, a, cwd, env);
+  if (preset === "schema") {
+    const schema = JSON.parse(await readFile(resolve(cwd, "openapi.json")));
+    assert.ok(schema.openapi && schema.paths);
+    return;
+  }
+  if (preset === "node") {
+    await exec("npm", ["ci", "--ignore-scripts"]);
+    await exec("npm", ["test"]);
+    return;
+  }
+  if (preset === "python") {
+    await exec("python3", ["-m", "unittest", "discover", "-s", "tests"]);
+    return;
+  }
+  if (preset === "go") await exec("go", ["test", "-mod=readonly", "./..."]);
+  if (preset === "java")
+    await exec(process.env.MAVEN_BIN ?? "mvn", [
+      "-B",
+      "-ntp",
+      "-Dmaven.test.skip=true",
+      "compile",
+      "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath",
+      "-Dmdep.outputFile=target/classpath.txt",
+    ]);
+  if (preset === "csharp")
+    await exec(process.env.DOTNET_BIN ?? "dotnet", [
+      "restore",
+      "verification/Verify.csproj",
+      "--locked-mode",
+    ]);
+  if (preset === "csharp")
+    await exec(process.env.DOTNET_BIN ?? "dotnet", [
+      "build",
+      "verification/Verify.csproj",
+      "--no-restore",
+    ]);
+  if (preset === "php")
+    await exec("composer", [
+      "install",
+      "--no-interaction",
+      "--no-progress",
+      "--no-scripts",
+      "--no-plugins",
+    ]);
+  if (preset === "ruby")
+    await exec(process.env.BUNDLE_BIN ?? "bundle", ["install", "--quiet"], {
+      BUNDLE_PATH: resolve(cwd, "vendor/bundle"),
+      BUNDLE_FROZEN: "true",
+    });
+  await withFixture(async (env) => {
+    if (preset === "go")
+      await exec("go", ["run", "-mod=readonly", "./verification"], env);
+    if (preset === "java")
+      await exec(
+        javaBinary(),
+        [
+          "-cp",
+          resolve(cwd, "target/classes") +
+            delimiter +
+            (
+              await readFile(resolve(cwd, "target/classpath.txt"), "utf8")
+            ).trim(),
+          "verification/Verify.java",
+        ],
+        env,
+      );
+    if (preset === "csharp")
+      await exec(
+        process.env.DOTNET_BIN ?? "dotnet",
+        ["run", "--project", "verification/Verify.csproj", "--no-build"],
+        env,
+      );
+    if (preset === "php") await exec("php", ["verification/verify.php"], env);
+    if (preset === "ruby")
+      await exec(
+        process.env.BUNDLE_BIN ?? "bundle",
+        ["exec", "ruby", "verification/verify.rb"],
+        {
+          ...env,
+          BUNDLE_PATH: resolve(cwd, "vendor/bundle"),
+          BUNDLE_FROZEN: "true",
+        },
+      );
+  });
+}

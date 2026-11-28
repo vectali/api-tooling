@@ -89,6 +89,10 @@ test("archives are reproducible, omit workflows and reject unsafe entries", asyn
       join(dir, "source/.github/workflows/receive.yml"),
       "control",
     );
+    for (const name of ["target", "bin", "obj", "vendor", ".bundle"]) {
+      await mkdir(join(dir, "source", name));
+      await writeFile(join(dir, "source", name, "artifact"), "exclude");
+    }
     for (const name of ["one", "two"])
       execFileSync("python3", [
         script,
@@ -110,7 +114,8 @@ test("archives are reproducible, omit workflows and reject unsafe entries", asyn
       await readFile(join(dir, "safe/file")),
       Buffer.from([0, 128, 255]),
     );
-    await assert.rejects(access(join(dir, "safe/.github")));
+    for (const name of [".github", "target", "bin", "obj", "vendor", ".bundle"])
+      await assert.rejects(access(join(dir, "safe", name)));
     for (const kind of ["traversal", "symlink", "git", "workflow"]) {
       execFileSync("python3", [
         "-c",

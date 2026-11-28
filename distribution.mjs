@@ -21,6 +21,11 @@ export async function syncDistribution(stage, checkout) {
         "__pycache__",
         "vectali.egg-info",
         "build",
+        "target",
+        "bin",
+        "obj",
+        "vendor",
+        ".bundle",
       ].some((name) => file.split("/").includes(name)),
   });
 }

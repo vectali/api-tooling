@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "targets": {
+    "openapi": {
+      "repository": "openapi",
+      "generator": "contract",
+      "test": "schema"
+    },
+    "typescript": {
+      "repository": "vectali-typescript",
+      "generator": "forge",
+      "test": "node"
+    },
+    "python": {
+      "repository": "vectali-python",
+      "generator": "template",
+      "test": "python"
+    },
+    "cli": {
+      "repository": "vectali-cli",
+      "generator": "forge",
+      "test": "node"
+    },
+    "mcp": {
+      "repository": "vectali-mcp",
+      "generator": "forge",
+      "test": "node"
+    },
+    "go": {
+      "repository": "vectali-go",
+      "generator": "openapi-generator",
+      "test": "go"
+    },
+    "java": {
+      "repository": "vectali-java",
+      "generator": "openapi-generator",
+      "test": "java"
+    },
+    "csharp": {
+      "repository": "vectali-dotnet",
+      "generator": "openapi-generator",
+      "test": "csharp"
+    },
+    "php": {
+      "repository": "vectali-php",
+      "generator": "openapi-generator",
+      "test": "php"
+    },
+    "ruby": {
+      "repository": "vectali-ruby",
+      "generator": "openapi-generator",
+      "test": "ruby"
+    }
+  }
+}

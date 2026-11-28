@@ -2,13 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-export const targets = Object.freeze({
-  openapi: "openapi",
-  typescript: "vectali-typescript",
-  python: "vectali-python",
-  cli: "vectali-cli",
-  mcp: "vectali-mcp",
-});
+export { targets } from "./registry.mjs";
+import { targets } from "./registry.mjs";
 export const sha256 = (bytes) =>
   createHash("sha256").update(bytes).digest("hex");
 export function version(value) {

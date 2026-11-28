@@ -4,6 +4,7 @@ import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
+import { testDistribution } from "./test-distribution.mjs";
 import { syncDistribution } from "./distribution.mjs";
 import {
   sha256,
@@ -322,23 +323,7 @@ async function receive(tag, target, expectedRevision) {
         provenance,
         "Version already contains different generated code",
       );
-    if (target === "python") {
-      run("python", ["-m", "pip", "install", "--no-deps", "."], {
-        cwd: stage,
-        stdio: "inherit",
-      });
-      run("python", ["-m", "unittest", "discover", "-s", "tests"], {
-        cwd: stage,
-        stdio: "inherit",
-      });
-    } else if (target !== "openapi") {
-      run("npm", ["ci", "--ignore-scripts"], { cwd: stage, stdio: "inherit" });
-      run("npm", ["test"], { cwd: stage, stdio: "inherit" });
-    } else
-      assert.equal(
-        sha256(await readFile(join(stage, "openapi.json"))),
-        manifest.schema_sha256,
-      );
+    await testDistribution(target, stage);
     await syncDistribution(stage, checkout);
     run("git", ["config", "user.name", "vectali-release[bot]"], {
       cwd: checkout,

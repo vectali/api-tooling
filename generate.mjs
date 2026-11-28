@@ -107,16 +107,17 @@ const tsConfig = {
 
 const nodeDeps = { typescript: "7.0.2", "@types/node": "26.6.5" };
 
+/* oxlint-disable anti-slop/no-runtime-typeof -- Artifact writer accepts text and structured JSON; this branch chooses their serialization at the output boundary. */
 async function put(dir, path, body) {
   const target = resolve(output, dir, path);
   await mkdir(resolve(target, ".."), { recursive: true });
-  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Serialize text files directly and JSON artifacts from structured values.
   await writeFile(
     target,
     typeof body === "string" ? body.replace(/\n+$/, "\n") : JSON.stringify(body, null, 2) + "\n",
   );
 }
 
+/* oxlint-enable anti-slop/no-runtime-typeof */
 for (const dir of dirs) {
   await mkdir(resolve(output, dir), { recursive: true });
   await put(dir, "LICENSE", license);

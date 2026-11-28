@@ -15,6 +15,8 @@ The contract release contains `openapi.json` and `contract-manifest.json`. Its m
 
 Neither the event payload nor a mutable `main` branch supplies a schema URL or executable code. A payload contains only a validated release tag. Replaying a release verifies receipts and resumes delivery. Altered bytes, mismatched generator pins, reused versions with different output, path traversal and version downgrades fail. Repository concurrency prevents overlapping releases. Ordinary pull requests get read-only CI and no publisher secrets.
 
+Generated bundles contain source, tests, documentation and provenance. They exclude `.github`, and extraction rejects any archive containing it. Receiving updates preserve their existing `.github` controls. This keeps reviewed workflow code separate from generated data and lets receiver tokens publish with Contents write alone.
+
 ## Forge multipart support
 
 `forge.lock.json` pins the tested Vectali fork commit for [cloudflare/forge#184](https://github.com/cloudflare/forge/pull/184). The fork adds native FormData uploads and byte-preserving downloads. The TypeScript SDK uses those generated operations; its thin Vectali wrapper supplies input validation, idempotency keys, origin restrictions and download metadata. Once upstream merges the change, update the lock to a tested upstream commit and rerun the same tests.
@@ -37,11 +39,11 @@ node --test test/*.test.mjs
 `fixtures/openapi.json` is a development fixture, not the publication input. Release generation consumes the exact published contract asset:
 
 ```sh
-node release.mjs input --tag api-v0.1.1
-node generate.mjs --spec .cache/input/openapi.json --manifest .cache/input/contract-manifest.json --version 0.1.1
+node release.mjs input --tag api-v0.1.2
+node generate.mjs --spec .cache/input/openapi.json --manifest .cache/input/contract-manifest.json --version 0.1.2
 npm test
 node release.mjs publish
-node release.mjs dispatch --tag clients-v0.1.1
+node release.mjs dispatch --tag clients-v0.1.2
 ```
 
 These commands use the existing GitHub CLI login locally, or a short-lived workflow token. They never store a personal token in CI.
@@ -53,6 +55,19 @@ Use an organization-owned GitHub App named **Vectali API Releases** with only re
 Set `API_RELEASE_APP_ID` as a variable and `API_RELEASE_APP_KEY` as an encrypted secret on `openapi` and `api-tooling`. The application's contract publisher also needs that ID/key, but the App installation can still be limited to the six public repositories. Each job requests a short-lived installation token narrowed further: application → openapi, openapi → api-tooling, api-tooling → the five distribution repositories. Receiver jobs use only their own repository token. The token action revokes installation tokens when the job ends.
 
 GitHub requires fresh account verification to register/install the App. No personal GitHub token should be copied into Actions secrets. Missing access fails with a concrete message instead of silently skipping delivery.
+
+## Workflow installation
+
+Install or upgrade workflow controls separately with an operator's existing authorized access. From a clean, reviewed commit of this repository:
+
+```sh
+node bootstrap.mjs --target typescript --directory /path/to/vectali-typescript
+git -C /path/to/vectali-typescript diff -- .github
+```
+
+Review, commit and push that workflow diff. Repeat for `openapi`, `python`, `cli` and `mcp` using each existing repository checkout. The helper validates the destination remote and pins both the reusable workflow and receiver code to the current 40-character commit. For OpenAPI it also installs the contract event forwarder. Existing test workflows remain in place. This initial installation or deliberate receiver-code upgrade is separate from SDK/spec publication; later data releases do not rewrite workflow pins.
+
+The first hosted `0.1.1` receiver test exposed a GitHub restriction on workflow-file updates by repository tokens. Those receivers failed before pushing. Version `0.1.2` separates workflow installation from release data; the old release assets remain unchanged.
 
 ## Releases and recovery
 

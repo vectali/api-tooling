@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
+import {
+  mkdtemp,
+  writeFile,
+  readFile,
+  rm,
+  mkdir,
+  access,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
+import { syncDistribution } from "../distribution.mjs";
 import {
   version,
   tagVersion,
@@ -70,12 +78,17 @@ test("consumer validates target, release version, archive identity and pin", () 
   assertUpgrade("0.1.1", "0.2.0");
   assert.throws(() => assertUpgrade("0.2.0", "0.1.1"), /downgrade/);
 });
-test("archives are reproducible and reject traversal and symlinks", async () => {
+test("archives are reproducible, omit workflows and reject unsafe entries", async () => {
   const dir = await mkdtemp(join(tmpdir(), "vectali-archive-test-"));
   const script = resolve(import.meta.dirname, "../archive.py");
   try {
     await mkdir(join(dir, "source"));
     await writeFile(join(dir, "source/file"), Buffer.from([0, 128, 255]));
+    await mkdir(join(dir, "source/.github/workflows"), { recursive: true });
+    await writeFile(
+      join(dir, "source/.github/workflows/receive.yml"),
+      "control",
+    );
     for (const name of ["one", "two"])
       execFileSync("python3", [
         script,
@@ -97,10 +110,11 @@ test("archives are reproducible and reject traversal and symlinks", async () => 
       await readFile(join(dir, "safe/file")),
       Buffer.from([0, 128, 255]),
     );
-    for (const kind of ["traversal", "symlink", "git"]) {
+    await assert.rejects(access(join(dir, "safe/.github")));
+    for (const kind of ["traversal", "symlink", "git", "workflow"]) {
       execFileSync("python3", [
         "-c",
-        `import tarfile,sys,io\np=sys.argv[1]\nwith tarfile.open(p,'w:gz') as t:\n i=tarfile.TarInfo(${JSON.stringify(kind === "traversal" ? "../escape" : kind === "git" ? ".git/config" : "link")})\n ${kind === "symlink" ? "i.type=tarfile.SYMTYPE; i.linkname='../escape'" : "i.size=1"}\n t.addfile(i,io.BytesIO(b'x'))`,
+        `import tarfile,sys,io\np=sys.argv[1]\nwith tarfile.open(p,'w:gz') as t:\n i=tarfile.TarInfo(${JSON.stringify(kind === "traversal" ? "../escape" : kind === "git" ? ".git/config" : kind === "workflow" ? ".github/workflows/update.yml" : "link")})\n ${kind === "symlink" ? "i.type=tarfile.SYMTYPE; i.linkname='../escape'" : "i.size=1"}\n t.addfile(i,io.BytesIO(b'x'))`,
         join(dir, kind),
       ]);
       assert.throws(() =>
@@ -111,6 +125,37 @@ test("archives are reproducible and reject traversal and symlinks", async () => 
         ),
       );
     }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("distribution updates preserve reviewed workflows and remove stale generated files", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "vectali-sync-test-"));
+  const checkout = join(dir, "checkout"),
+    stage = join(dir, "stage");
+  try {
+    await mkdir(join(checkout, ".github/workflows"), { recursive: true });
+    await mkdir(join(stage, ".github/workflows"), { recursive: true });
+    await writeFile(
+      join(checkout, ".github/workflows/receive.yml"),
+      "reviewed",
+    );
+    await writeFile(join(checkout, "stale"), "old generated file");
+    await writeFile(join(stage, "client"), "new client");
+    await writeFile(join(stage, ".github/workflows/receive.yml"), "untrusted");
+    execFileSync("git", ["init", "-q", checkout]);
+    execFileSync("git", ["add", "."], { cwd: checkout });
+    await syncDistribution(stage, checkout);
+    assert.equal(
+      await readFile(join(checkout, ".github/workflows/receive.yml"), "utf8"),
+      "reviewed",
+    );
+    assert.equal(
+      await readFile(join(checkout, "client"), "utf8"),
+      "new client",
+    );
+    await assert.rejects(access(join(checkout, "stale")));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -386,19 +386,6 @@ for (const dir of ["cli", "mcp"]) {
   );
 }
 
-for (const dir of ["typescript", "cli", "mcp"])
-  await put(
-    dir,
-    ".github/workflows/test.yml",
-    `name: Test\non: [push, pull_request]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803\n      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38\n        with:\n          node-version: '26'\n      - run: npm ci --ignore-scripts\n      - run: npm test\n`,
-  );
-
-await put(
-  "python",
-  ".github/workflows/test.yml",
-  `name: Test\non: [push, pull_request]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803\n      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1\n        with:\n          python-version: '3.12'\n      - run: python -m pip install --no-deps .\n      - run: python -m unittest discover -s tests\n`,
-);
-
 for (const dir of ["typescript", "cli", "mcp"]) {
   await cp(
     resolve(root, `templates/${dir}/package-lock.json`),
@@ -410,53 +397,6 @@ for (const dir of ["typescript", "cli", "mcp"]) {
   packageLock.version = releaseVersion;
   packageLock.packages[""].version = releaseVersion;
   await put(dir, "package-lock.json", packageLock);
-}
-
-await put(
-  "openapi",
-  ".github/workflows/schema-published.yml",
-  await readFile(
-    resolve(root, "templates/openapi/schema-published.yml"),
-    "utf8",
-  ),
-);
-
-const pipelineRevision =
-  process.env.PIPELINE_REVISION ??
-  execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: root,
-    encoding: "utf8",
-  }).trim();
-if (!/^[0-9a-f]{40}$/.test(pipelineRevision))
-  throw new Error("Expected a pinned pipeline revision");
-for (const target of dirs) {
-  await put(
-    target,
-    ".github/workflows/receive.yml",
-    `name: Receive published API tooling
-on:
-  repository_dispatch:
-    types: [tooling.published]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Verified api-tooling release tag
-        required: true
-        type: string
-permissions:
-  contents: write
-concurrency:
-  group: generated-release
-  cancel-in-progress: false
-jobs:
-  receive:
-    uses: vectali/api-tooling/.github/workflows/consume.yml@${pipelineRevision}
-    with:
-      tag: \${{ inputs.tag || github.event.client_payload.tag }}
-      target: ${target}
-      pipeline_revision: ${pipelineRevision}
-`,
-  );
 }
 
 if (check) {

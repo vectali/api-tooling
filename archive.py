@@ -13,7 +13,7 @@ if mode == "pack":
             with tarfile.open(fileobj=zipped, mode="w") as archive:
                 for path in sorted(source.rglob("*")):
                     relative = path.relative_to(source)
-                    if any(part in {"node_modules", "dist", "__pycache__", ".git", ".venv"} for part in relative.parts):
+                    if any(part in {"node_modules", "dist", "__pycache__", ".git", ".github", ".venv"} for part in relative.parts):
                         continue
                     if path.is_symlink():
                         raise ValueError("Release files cannot be symlinks")
@@ -30,7 +30,7 @@ elif mode == "unpack":
         for entry in archive.getmembers():
             path = pathlib.PurePosixPath(entry.name)
             if (not entry.isfile() or path.is_absolute() or ".." in path.parts
-                    or any(part in {".git", "node_modules", "dist", ".cache"} for part in path.parts)
+                    or any(part in {".git", ".github", "node_modules", "dist", ".cache"} for part in path.parts)
                     or str(path) in seen or "\\" in entry.name):
                 raise ValueError("Unsafe release archive entry")
             seen.add(str(path))

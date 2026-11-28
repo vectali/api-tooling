@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile, writeFile, mkdir, mkdtemp, cp, rm } from "node:fs/promises";
+import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
+import { syncDistribution } from "./distribution.mjs";
 import {
   sha256,
   targets,
@@ -17,7 +18,11 @@ import {
 
 const root = import.meta.dirname;
 const run = (program, args, options = {}) =>
-  execFileSync(program, args, { encoding: "utf8", ...options });
+  execFileSync(program, args, {
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+    ...options,
+  });
 const gh = (args, options) => run("gh", args, options);
 const json = async (file) => JSON.parse(await readFile(file, "utf8"));
 const save = (file, data) =>
@@ -164,6 +169,7 @@ async function release(repo, tag, commit, files, receipt, notes) {
     "--notes",
     notes,
   ]);
+  console.log(`Published https://github.com/${repo}/releases/tag/${tag}`);
 }
 
 async function publish() {
@@ -333,22 +339,7 @@ async function receive(tag, target, expectedRevision) {
         sha256(await readFile(join(stage, "openapi.json"))),
         manifest.schema_sha256,
       );
-    // These repositories contain generated distributions only. The checkout was verified clean.
-    const tracked = run("git", ["ls-files", "-z"], { cwd: checkout })
-      .split("\0")
-      .filter(Boolean);
-    for (const file of tracked) await rm(join(checkout, file), { force: true });
-    await cp(stage, checkout, {
-      recursive: true,
-      filter: (file) =>
-        ![
-          "node_modules",
-          "dist",
-          "__pycache__",
-          "vectali.egg-info",
-          "build",
-        ].some((name) => file.split("/").includes(name)),
-    });
+    await syncDistribution(stage, checkout);
     run("git", ["config", "user.name", "vectali-release[bot]"], {
       cwd: checkout,
     });

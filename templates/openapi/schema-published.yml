@@ -1,0 +1,39 @@
+name: Dispatch published contract
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published contract tag (api-vX.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  dispatch:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'api-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check publisher access
+        env:
+          APP_ID: ${{ vars.API_RELEASE_APP_ID }}
+          APP_KEY: ${{ secrets.API_RELEASE_APP_KEY }}
+        run: |
+          test -n "$APP_ID" && test -n "$APP_KEY" || { echo 'Configure the Vectali API Releases GitHub App ID/key before dispatching contract releases.'; exit 1; }
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        id: publisher
+        with:
+          app-id: ${{ vars.API_RELEASE_APP_ID }}
+          private-key: ${{ secrets.API_RELEASE_APP_KEY }}
+          owner: vectali
+          repositories: api-tooling
+          permission-contents: write
+      - name: Send contract publication event
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          CONTRACT_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          [[ "$CONTRACT_TAG" =~ ^api-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          jq -n --arg tag "$CONTRACT_TAG" '{event_type:"schema.published",client_payload:{tag:$tag}}' | gh api --method POST repos/vectali/api-tooling/dispatches --input -

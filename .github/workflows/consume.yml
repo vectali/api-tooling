@@ -1,0 +1,44 @@
+name: Verify and publish distribution
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+      pipeline_revision:
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  receive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+          path: distribution
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: vectali/api-tooling
+          ref: ${{ inputs.pipeline_revision }}
+          path: pipeline
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "26"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Verify digest, test distribution, update generated sources and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISTRIBUTION_DIR: ${{ github.workspace }}/distribution
+          RELEASE_TAG: ${{ inputs.tag }}
+          TARGET: ${{ inputs.target }}
+          PIPELINE_REVISION: ${{ inputs.pipeline_revision }}
+        run: node pipeline/release.mjs receive --tag "$RELEASE_TAG" --target "$TARGET" --revision "$PIPELINE_REVISION"

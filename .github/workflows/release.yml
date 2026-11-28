@@ -1,0 +1,97 @@
+name: Release generated clients
+on:
+  repository_dispatch:
+    types: [schema.published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published vectali/openapi tag (api-vX.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: api-release
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.contract.outputs.version }}
+      generator_revision: ${{ steps.contract.outputs.generator_revision }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "26"
+      - name: Resolve reviewed generator from published contract
+        id: contract
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONTRACT_TAG: ${{ inputs.tag || github.event.client_payload.tag }}
+        run: node release.mjs resolve-input --tag "$CONTRACT_TAG"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ steps.contract.outputs.generator_revision }}
+          clean: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: node --test test/*.test.mjs
+      - run: rustup toolchain install 1.99.0 --profile minimal
+      - run: node install-forge.mjs
+      - name: Verify contract against checked-out generator
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONTRACT_TAG: ${{ inputs.tag || github.event.client_payload.tag }}
+        run: node release.mjs input --tag "$CONTRACT_TAG"
+      - name: Generate from the verified release asset
+        env:
+          VERSION: ${{ steps.contract.outputs.version }}
+        run: node generate.mjs --spec .cache/input/openapi.json --manifest .cache/input/contract-manifest.json --version "$VERSION"
+      - run: npm test
+      - name: Publish verified release bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node release.mjs publish
+  deliver:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.generate.outputs.generator_revision }}
+      - name: Check narrowly scoped publisher access
+        env:
+          APP_ID: ${{ vars.API_RELEASE_APP_ID }}
+          APP_KEY: ${{ secrets.API_RELEASE_APP_KEY }}
+        run: |
+          test -n "$APP_ID" && test -n "$APP_KEY" || { echo 'Install the Vectali API Releases GitHub App and configure its ID/key for this repository.'; exit 1; }
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        id: publisher
+        with:
+          app-id: ${{ vars.API_RELEASE_APP_ID }}
+          private-key: ${{ secrets.API_RELEASE_APP_KEY }}
+          owner: vectali
+          repositories: |
+            openapi
+            vectali-typescript
+            vectali-python
+            vectali-cli
+            vectali-mcp
+          permission-contents: write
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "26"
+      - env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          VERSION: ${{ needs.generate.outputs.version }}
+        run: node release.mjs dispatch --tag "clients-v$VERSION"

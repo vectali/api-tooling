@@ -1,22 +1,29 @@
-# Vectali API tooling pipeline
+# Vectali API generation and releases
 
-A reproducible OpenAPI-to-client pipeline inspired by [Cloudflare Forge](https://blog.cloudflare.com/forge-open-source-generation-pipeline/).
+This repository owns the generator, templates, tests and release automation. The application owns its oRPC contract. SDK repositories contain generated distributions.
 
-The application owns the public oRPC/Zod contract. It exports a reviewed OpenAPI snapshot here. This public repository contains only the contract, generation templates and client tooling; Vectali's application, vectorization engine, account records and credentials remain private.
+```mermaid
+flowchart LR
+  A[Application contract] -->|api-v tag or approved manual release| B[openapi contract release]
+  B -->|schema.published| C[Generate and test here]
+  C --> D[clients-v release with verified bundles]
+  D -->|tooling.published| E[OpenAPI, TypeScript, Python, CLI and MCP repositories]
+  E --> F[Verify digest, test, commit and release]
+```
 
-| Distribution | Repository | Implementation |
-| --- | --- | --- |
-| OpenAPI and reference | [vectali/openapi](https://github.com/vectali/openapi) | Contract export and reference rendered from operations |
-| TypeScript SDK | [vectali/vectali-typescript](https://github.com/vectali/vectali-typescript) | Forge TypeScript target plus Vectali multipart/binary adapter |
-| Python client | [vectali/vectali-python](https://github.com/vectali/vectali-python) | Vectali standard-library template and schema-derived routes/limits |
-| CLI | [vectali/vectali-cli](https://github.com/vectali/vectali-cli) | Generated TypeScript SDK plus reviewed terminal interface |
-| Local MCP | [vectali/vectali-mcp](https://github.com/vectali/vectali-mcp) | Forge MCP metadata plus byte-safe stdio adapter |
+The contract release contains `openapi.json` and `contract-manifest.json`. Its manifest pins the contract hash, schema version, application source commit and this generator's commit. The generator verifies those inputs, builds the pinned Forge source, generates and tests all five distributions, and publishes deterministic archives plus a release manifest. Receivers download only from this repository, verify the manifest and bundle hashes, test the distribution, and publish their own GitHub release. Receivers use this repository's reusable workflow at an exact commit.
 
-Forge is experimental. Its current TypeScript target generates JSON methods, skipping multipart requests and binary responses. Its MCP runtime reads raw responses as text. The reviewed adapters implement those boundaries without patching Forge's generated files. The production OAuth MCP at https://api.vectali.com/mcp remains separate and unchanged. Python and CLI adapters are Vectali templates, not official built-in Forge language targets.
+Neither the event payload nor a mutable `main` branch supplies a schema URL or executable code. A payload contains only a validated release tag. Replaying a release verifies receipts and resumes delivery. Altered bytes, mismatched generator pins, reused versions with different output, path traversal and version downgrades fail. Repository concurrency prevents overlapping releases. Ordinary pull requests get read-only CI and no publisher secrets.
 
-## Generate and test
+## Forge multipart support
 
-Requirements: Node.js 26+, Python 3.10+, Git, Rustup. The exact Forge source revision, version and Rust toolchain are recorded in `forge.lock.json`. The installer builds the official source with its locked dependencies; it does not use the placeholder npm package.
+`forge.lock.json` pins the tested Vectali fork commit for [cloudflare/forge#184](https://github.com/cloudflare/forge/pull/184). The fork adds native FormData uploads and byte-preserving downloads. The TypeScript SDK uses those generated operations; its thin Vectali wrapper supplies input validation, idempotency keys, origin restrictions and download metadata. Once upstream merges the change, update the lock to a tested upstream commit and rerun the same tests.
+
+The Python client is a Vectali template target using the standard library. Forge supplies the TypeScript client and MCP metadata. The local MCP server and CLI share the generated TypeScript client. The hosted OAuth MCP service is separate.
+
+## Development
+
+Node.js 26+, Python 3.10+, Rust 1.99.0 and Git are required. Install the Rust toolchain before the Forge build.
 
 ```sh
 npm ci --ignore-scripts
@@ -24,20 +31,33 @@ node install-forge.mjs
 npm run generate
 npm run check
 npm test
+node --test test/*.test.mjs
 ```
 
-The generator fails if the API's operation set changes without template review. `--check` generates into a temporary directory and compares every file. CI repeats that check and exercises multipart bytes, idempotency, non-UTF8 downloads, cancellation, errors, CLI behavior and MCP initialize/list/call. Tests use local/mock services and spend no live credits. Each output has schema SHA-256, Forge revision and template hashes in `provenance.json`.
+`fixtures/openapi.json` is a development fixture, not the publication input. Release generation consumes the exact published contract asset:
 
-## Update and publish
+```sh
+node release.mjs input --tag api-v0.1.1
+node generate.mjs --spec .cache/input/openapi.json --manifest .cache/input/contract-manifest.json --version 0.1.1
+npm test
+node release.mjs publish
+node release.mjs dispatch --tag clients-v0.1.1
+```
 
-1. In the private application, update the public contract, run `node scripts/agents/generate-discovery.mjs`, run the endpoint/SDK integration checks and review the public-only diff.
-2. Copy its generated OpenAPI snapshot here, run generation and tests, then review the generated diff in a PR. The CI job provides a deterministic generation preview in the PR diff. Generated output is checked in under `generated/`.
-3. Publish the reviewed distribution directories with `node publish.mjs`. It checks org ownership, refuses unexpected working changes in existing destinations, commits and pushes only these directories. It never pushes application source.
+These commands use the existing GitHub CLI login locally, or a short-lived workflow token. They never store a personal token in CI.
 
-Cross-repository publication is an explicit maintainer step using existing GitHub CLI authentication. CI is read-only and does not hold an organization-wide publishing token. Package registry publication (npm/PyPI), release signing and additional language targets are separate follow-up work. Initial packages are usable from their GitHub repositories.
+## Publisher access
 
-## Security and billing
+Use an organization-owned GitHub App named **Vectali API Releases** with only repository **Contents: Read and write** plus mandatory metadata read. Install it only on `api-tooling`, `openapi`, `vectali-typescript`, `vectali-python`, `vectali-cli` and `vectali-mcp`. No organization, Actions, billing, members or private application access is required.
 
-Keep `VECTALI_API_KEY` in an environment variable or a local client's private secret setting. Clients never purchase plans or alter billing. Conversion consumes existing paid/granted API credits; API and free browser exports are separate. Limits are 10 MiB, 4 million pixels and 4096 per side. Retry the same image using the same idempotency key after uncertain failures. No automatic retries. HTTP redirects are refused to avoid forwarding artwork or credentials to another origin. The local MCP server accepts base64 image bytes and does not read local files or fetch arbitrary image URLs.
+Set `API_RELEASE_APP_ID` as a variable and `API_RELEASE_APP_KEY` as an encrypted secret on `openapi` and `api-tooling`. The application's contract publisher also needs that ID/key, but the App installation can still be limited to the six public repositories. Each job requests a short-lived installation token narrowed further: application → openapi, openapi → api-tooling, api-tooling → the five distribution repositories. Receiver jobs use only their own repository token. The token action revokes installation tokens when the job ends.
 
-Generated runtime code retains Forge's Apache-2.0 notice. Vectali adapters/templates are Apache-2.0. The private engine is not included in this license or these repositories.
+GitHub requires fresh account verification to register/install the App. No personal GitHub token should be copied into Actions secrets. Missing access fails with a concrete message instead of silently skipping delivery.
+
+## Releases and recovery
+
+The application publishes a contract only after its export matches the deployed API and focused checks pass. Contract tags are `api-vX.Y.Z`, generator bundle tags `clients-vX.Y.Z`, and consumer tags `vX.Y.Z`. Schema version in OpenAPI can differ from the distribution release version.
+
+A new generator revision requires a new distribution version and a new contract manifest, even if the schema bytes stay the same. Releases are never overwritten by this pipeline. Corrections use another version. Re-run the `Release generated clients` workflow with the original contract tag to resume generation or delivery. Re-run a receiver with the published `clients-v` tag to repair that receiver. A same-version receipt mismatch requires investigation and a new release, not `--clobber` or a forced push.
+
+GitHub source releases are supported now. npm/PyPI publication requires separate registry access and is not claimed by these workflows. No real conversion credits are spent by the tests.

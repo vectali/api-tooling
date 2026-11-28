@@ -17,5 +17,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: rustup toolchain install 1.99.0 --profile minimal
       - run: node install-forge.mjs
+      - run: npm run generate
       - run: npm run check
       - run: npm test
+      - run: node --test test/*.test.mjs

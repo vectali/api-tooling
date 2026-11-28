@@ -1,4 +1,12 @@
-import { readFile, writeFile, mkdir, cp, rm, mkdtemp, readdir } from "node:fs/promises";
+import {
+  readFile,
+  writeFile,
+  mkdir,
+  cp,
+  rm,
+  mkdtemp,
+  readdir,
+} from "node:fs/promises";
 import { resolve, join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -6,15 +14,29 @@ import { createHash } from "node:crypto";
 
 const root = import.meta.dirname;
 const check = process.argv.includes("--check");
+const option = (name, fallback) =>
+  process.argv.includes(name)
+    ? process.argv[process.argv.indexOf(name) + 1]
+    : fallback;
+const releaseVersion = option("--version", "0.1.1");
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(releaseVersion))
+  throw new Error("Expected a release version");
+const sourceManifest = option("--manifest", undefined);
+const release = sourceManifest
+  ? JSON.parse(await readFile(resolve(sourceManifest), "utf8"))
+  : undefined;
 
 const output = check
   ? await mkdtemp(join(tmpdir(), "vectali-generation-"))
-  : resolve(root, "generated");
+  : resolve(option("--out", resolve(root, "generated")));
 
-const lock = JSON.parse(await readFile(resolve(root, "forge.lock.json"), "utf8"));
+const lock = JSON.parse(
+  await readFile(resolve(root, "forge.lock.json"), "utf8"),
+);
 
 const forge =
-  process.env.FORGE_BIN ?? resolve(root, `.cache/forge-${lock.revision}/target/release/forge`);
+  process.env.FORGE_BIN ??
+  resolve(root, `.cache/forge-${lock.revision}/target/release/forge`);
 
 const forgeSource = resolve(forge, "../../..");
 
@@ -23,7 +45,8 @@ const actualRevision = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim();
 
-if (actualRevision !== lock.revision) throw new Error("Forge source revision mismatch");
+if (actualRevision !== lock.revision)
+  throw new Error("Forge source revision mismatch");
 
 execFileSync("git", ["diff", "--quiet", "HEAD", "--"], { cwd: forgeSource });
 
@@ -32,13 +55,17 @@ const version = execFileSync(forge, ["--version"], { encoding: "utf8" }).trim();
 if (!version.includes(lock.version))
   throw new Error(`Forge version mismatch: expected ${lock.version}`);
 
-const source = resolve(root, "openapi.json");
+const source = resolve(
+  option("--spec", resolve(root, "fixtures/openapi.json")),
+);
 const spec = JSON.parse(await readFile(source, "utf8"));
 
 const operations = Object.fromEntries(
   Object.entries(spec.paths).flatMap(([path, item]) =>
     Object.entries(item)
-      .filter(([method]) => ["get", "post", "put", "delete", "patch"].includes(method))
+      .filter(([method]) =>
+        ["get", "post", "put", "delete", "patch"].includes(method),
+      )
       .map(([method, op]) => [op.operationId, { path, method, ...op }]),
   ),
 );
@@ -47,7 +74,9 @@ if (
   Object.keys(operations).sort().join() !==
   ["convertImage", "getAllowance", "getVector", "health"].sort().join()
 )
-  throw new Error("Review templates for the changed API operations before generation");
+  throw new Error(
+    "Review templates for the changed API operations before generation",
+  );
 
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -79,6 +108,8 @@ const provenance = {
   license_sha256: hash(await readFile(resolve(root, "LICENSE"))),
   schema_sha256: hash(await readFile(source)),
   forge: lock,
+  release_version: releaseVersion,
+  ...(release ? { release } : {}),
   templates: templateHashes,
 };
 
@@ -113,7 +144,9 @@ async function put(dir, path, body) {
   await mkdir(resolve(target, ".."), { recursive: true });
   await writeFile(
     target,
-    typeof body === "string" ? body.replace(/\n+$/, "\n") : JSON.stringify(body, null, 2) + "\n",
+    typeof body === "string"
+      ? body.replace(/\n+$/, "\n")
+      : JSON.stringify(body, null, 2) + "\n",
   );
 }
 
@@ -122,7 +155,11 @@ for (const dir of dirs) {
   await mkdir(resolve(output, dir), { recursive: true });
   await put(dir, "LICENSE", license);
   await put(dir, "provenance.json", provenance);
-  await put(dir, ".gitignore", "node_modules/\ndist/\n__pycache__/\n*.egg-info/\n.venv/\n");
+  await put(
+    dir,
+    ".gitignore",
+    "node_modules/\ndist/\n__pycache__/\n*.egg-info/\n.venv/\n",
+  );
 }
 
 await put("openapi", "openapi.json", await readFile(source, "utf8"));
@@ -148,7 +185,14 @@ await put(
 
 execFileSync(
   forge,
-  ["generate", source, "--target", "ts", "--out", resolve(output, "typescript/src/generated")],
+  [
+    "generate",
+    source,
+    "--target",
+    "ts",
+    "--out",
+    resolve(output, "typescript/src/generated"),
+  ],
   { stdio: "inherit" },
 );
 
@@ -157,8 +201,11 @@ await cp(
   resolve(output, "typescript/src/index.ts"),
 );
 
-const routes = Object.fromEntries(Object.entries(operations).map(([id, op]) => [id, op.path]));
-const formats = operations.getVector.parameters.find((p) => p.name === "format").schema.enum;
+const routes = Object.fromEntries(
+  Object.entries(operations).map(([id, op]) => [id, op.path]),
+);
+const formats = operations.getVector.parameters.find((p) => p.name === "format")
+  .schema.enum;
 
 const idempotencyPattern = operations.convertImage.parameters.find(
   (p) => p.name === "Idempotency-Key",
@@ -174,16 +221,23 @@ await put("typescript", "tsconfig.json", tsConfig);
 
 await put("typescript", "package.json", {
   name: "@vectali/sdk",
-  version: "0.1.0",
+  version: releaseVersion,
   type: "module",
   license: "Apache-2.0",
-  description: "Vectali API TypeScript client: convert artwork and download SVG/PDF/EPS/DXF.",
-  repository: { type: "git", url: "https://github.com/vectali/vectali-typescript.git" },
+  description:
+    "Vectali API TypeScript client: convert artwork and download SVG/PDF/EPS/DXF.",
+  repository: {
+    type: "git",
+    url: "https://github.com/vectali/vectali-typescript.git",
+  },
   exports: "./dist/index.js",
   types: "./dist/index.d.ts",
   files: ["dist", "LICENSE", "NOTICE", "provenance.json"],
   engines: { node: ">=26" },
-  scripts: { build: "tsc", test: "npm run build && node --test test/*.test.mjs" },
+  scripts: {
+    build: "tsc",
+    test: "npm run build && node --test test/*.test.mjs",
+  },
   devDependencies: nodeDeps,
 });
 
@@ -202,41 +256,59 @@ await cp(
 await put(
   "typescript",
   "NOTICE",
-  `Includes generated Cloudflare Forge runtime. Copyright Cloudflare, Inc.\nLicensed under Apache-2.0. Source: ${lock.repository}, revision ${lock.revision}.\nVectali adapters and templates: Copyright 2026 Vectali, Apache-2.0.\n`,
+  `Includes generated Cloudflare Forge runtime. Copyright Cloudflare, Inc.\nLicensed under Apache-2.0. Source: ${lock.repository}, revision ${lock.revision}.\nVectali wrappers and templates: Copyright 2026 Vectali, Apache-2.0.\n`,
 );
 
 await put(
   "typescript",
   "README.md",
-  `# Vectali TypeScript SDK\n\nA Forge-generated JSON client with tested multipart uploads and byte-preserving vector downloads. Node.js 26+ and TypeScript 6+ (ESNext/DOM libraries).\n\nInstall from source until package-registry publication:\n\n\`\`\`sh\ngit clone https://github.com/vectali/vectali-typescript.git\ncd vectali-typescript && npm install && npm test\n\`\`\`\n\n\`\`\`ts\nimport { readFile, writeFile } from "node:fs/promises";\nimport { createClient } from "./dist/index.js";\nconst client = createClient({ token: process.env.VECTALI_API_KEY! });\nconst allowance = await client.getAllowance();\nconst result = await client.convertImage({\n  image: new Blob([await readFile("logo.png")]),\n  filename: "logo.png",\n  idempotencyKey: "your-unique-request-uuid",\n});\nawait writeFile("logo.svg", result.svg);\nconst pdf = await client.getVector({ conversionId: result.conversionId, format: "pdf" });\nawait writeFile("logo.pdf", pdf.bytes);\n\`\`\`\n\nUploads support PNG/JPG/GIF/BMP/WebP, 10 MiB, 4 million pixels and 4096 per side. A successful conversion spends one existing API credit; downloads do not. Reuse both key and image bytes on retries. There are no automatic retries. Keep API keys out of browser apps, prompts, Git and logs. Failed responses throw ApiError with status, details and response headers (request ID, Retry-After). RequestOptions supports AbortSignal and onResponse.\n\nThe SDK uses camelCase results (conversionId, allowanceUsedThisCall); JSON wire names use snake_case. Forge currently generates JSON-only methods; Vectali's reviewed adapter adds convertImage/getVector. [Generation source and provenance](https://github.com/vectali/api-tooling).\n`,
+  `# Vectali TypeScript SDK\n\nA Forge-generated client with native multipart uploads and byte-preserving vector downloads. Node.js 26+ and TypeScript 6+ (ESNext/DOM libraries).\n\nInstall from source until package-registry publication:\n\n\`\`\`sh\ngit clone https://github.com/vectali/vectali-typescript.git\ncd vectali-typescript && npm install && npm test\n\`\`\`\n\n\`\`\`ts\nimport { readFile, writeFile } from "node:fs/promises";\nimport { createClient } from "./dist/index.js";\nconst client = createClient({ token: process.env.VECTALI_API_KEY! });\nconst allowance = await client.getAllowance();\nconst result = await client.convertImage({\n  image: new Blob([await readFile("logo.png")]),\n  filename: "logo.png",\n  idempotencyKey: "your-unique-request-uuid",\n});\nawait writeFile("logo.svg", result.svg);\nconst pdf = await client.getVector({ conversionId: result.conversionId, format: "pdf" });\nawait writeFile("logo.pdf", pdf.bytes);\n\`\`\`\n\nUploads support PNG/JPG/GIF/BMP/WebP, 10 MiB, 4 million pixels and 4096 per side. A successful conversion spends one existing API credit; downloads do not. Reuse both key and image bytes on retries. There are no automatic retries. Keep API keys out of browser apps, prompts, Git and logs. Failed responses throw ApiError with status, details and response headers (request ID, Retry-After). RequestOptions supports AbortSignal and onResponse.\n\nThe SDK uses camelCase results (conversionId, allowanceUsedThisCall); JSON wire names use snake_case. Forge generates every HTTP operation, including multipart uploads and binary downloads. Vectali's thin wrapper validates inputs, requires retry keys and supplies safe defaults. [Generation source and provenance](https://github.com/vectali/api-tooling).\n`,
 );
 
 for (const dir of ["cli", "mcp"]) {
-  await cp(resolve(output, "typescript/src"), resolve(output, dir, "src/sdk"), { recursive: true });
-  await put(dir, "NOTICE", await readFile(resolve(output, "typescript/NOTICE"), "utf8"));
+  await cp(resolve(output, "typescript/src"), resolve(output, dir, "src/sdk"), {
+    recursive: true,
+  });
+  await put(
+    dir,
+    "NOTICE",
+    await readFile(resolve(output, "typescript/NOTICE"), "utf8"),
+  );
   await put(dir, "tsconfig.json", tsConfig);
   const entry = dir === "cli" ? "cli" : "server";
-  await cp(resolve(root, `templates/${dir}/${entry}.ts`), resolve(output, dir, `src/${entry}.ts`));
+  await cp(
+    resolve(root, `templates/${dir}/${entry}.ts`),
+    resolve(output, dir, `src/${entry}.ts`),
+  );
 
   const manifest = {
     name: dir === "cli" ? "@vectali/cli" : "@vectali/mcp",
-    version: "0.1.0",
+    version: releaseVersion,
     type: "module",
     license: "Apache-2.0",
     description:
       dir === "cli"
         ? "Convert images and download vectors from your terminal."
         : "Local stdio MCP adapter for the Vectali API.",
-    repository: { type: "git", url: `https://github.com/vectali/vectali-${dir}.git` },
+    repository: {
+      type: "git",
+      url: `https://github.com/vectali/vectali-${dir}.git`,
+    },
     bin: { [dir === "cli" ? "vectali" : "vectali-mcp"]: `dist/${entry}.js` },
     files: ["dist", "LICENSE", "NOTICE", "provenance.json"],
     engines: { node: ">=26" },
-    scripts: { build: "tsc", test: "npm run build && node --test test/*.test.mjs" },
+    scripts: {
+      build: "tsc",
+      test: "npm run build && node --test test/*.test.mjs",
+    },
     devDependencies: { ...nodeDeps },
   };
 
   if (dir === "mcp") {
-    manifest.dependencies = { "@modelcontextprotocol/server": "2.4.0", zod: "4.6.7" };
+    manifest.dependencies = {
+      "@modelcontextprotocol/server": "2.4.0",
+      zod: "4.6.7",
+    };
     manifest.devDependencies["@modelcontextprotocol/sdk"] = "1.32.1";
   }
 
@@ -245,7 +317,14 @@ for (const dir of ["cli", "mcp"]) {
 
 execFileSync(
   forge,
-  ["generate", source, "--target", "mcp", "--out", resolve(output, "mcp/src/generated")],
+  [
+    "generate",
+    source,
+    "--target",
+    "mcp",
+    "--out",
+    resolve(output, "mcp/src/generated"),
+  ],
   { stdio: "inherit" },
 );
 
@@ -267,7 +346,10 @@ await put(
   "from .client import Vectali, VectaliError\n__all__ = ['Vectali', 'VectaliError']\n",
 );
 
-await cp(resolve(root, "templates/python/client.py"), resolve(output, "python/vectali/client.py"));
+await cp(
+  resolve(root, "templates/python/client.py"),
+  resolve(output, "python/vectali/client.py"),
+);
 
 await put(
   "python",
@@ -285,7 +367,9 @@ await cp(
 await put(
   "python",
   "pyproject.toml",
-  '[build-system]\nrequires = ["setuptools==80.9.0"]\nbuild-backend = "setuptools.build_meta"\n\n[project]\nname = "vectali"\nversion = "0.1.0"\ndescription = "Vectali API client for image vectorization and vector downloads"\nrequires-python = ">=3.10"\nlicense = "Apache-2.0"\n\n[project.urls]\nRepository = "https://github.com/vectali/vectali-python"\n\n[tool.setuptools]\npackages = ["vectali"]\n',
+  '[build-system]\nrequires = ["setuptools==80.9.0"]\nbuild-backend = "setuptools.build_meta"\n\n[project]\nname = "vectali"\nversion = "' +
+    releaseVersion +
+    '"\ndescription = "Vectali API client for image vectorization and vector downloads"\nrequires-python = ">=3.10"\nlicense = "Apache-2.0"\n\n[project.urls]\nRepository = "https://github.com/vectali/vectali-python"\n\n[tool.setuptools]\npackages = ["vectali"]\n',
 );
 
 await put(
@@ -320,22 +404,85 @@ for (const dir of ["typescript", "cli", "mcp"]) {
     resolve(root, `templates/${dir}/package-lock.json`),
     resolve(output, dir, "package-lock.json"),
   );
+  const packageLock = JSON.parse(
+    await readFile(resolve(output, dir, "package-lock.json"), "utf8"),
+  );
+  packageLock.version = releaseVersion;
+  packageLock.packages[""].version = releaseVersion;
+  await put(dir, "package-lock.json", packageLock);
+}
+
+await put(
+  "openapi",
+  ".github/workflows/schema-published.yml",
+  await readFile(
+    resolve(root, "templates/openapi/schema-published.yml"),
+    "utf8",
+  ),
+);
+
+const pipelineRevision =
+  process.env.PIPELINE_REVISION ??
+  execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim();
+if (!/^[0-9a-f]{40}$/.test(pipelineRevision))
+  throw new Error("Expected a pinned pipeline revision");
+for (const target of dirs) {
+  await put(
+    target,
+    ".github/workflows/receive.yml",
+    `name: Receive published API tooling
+on:
+  repository_dispatch:
+    types: [tooling.published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Verified api-tooling release tag
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: generated-release
+  cancel-in-progress: false
+jobs:
+  receive:
+    uses: vectali/api-tooling/.github/workflows/consume.yml@${pipelineRevision}
+    with:
+      tag: \${{ inputs.tag || github.event.client_payload.tag }}
+      target: ${target}
+      pipeline_revision: ${pipelineRevision}
+`,
+  );
 }
 
 if (check) {
-  const expected = resolve(root, "generated");
+  const expected = resolve(option("--out", resolve(root, "generated")));
 
   const actualFiles = await files(output),
     expectedFiles = await files(expected);
 
   const names = actualFiles.map((f) => relative(output, f));
 
-  if (JSON.stringify(names) !== JSON.stringify(expectedFiles.map((f) => relative(expected, f))))
+  if (
+    JSON.stringify(names) !==
+    JSON.stringify(expectedFiles.map((f) => relative(expected, f)))
+  )
     throw new Error("Generated file set is stale");
 
   for (const name of names)
-    if (!(await readFile(resolve(output, name))).equals(await readFile(resolve(expected, name))))
+    if (
+      !(await readFile(resolve(output, name))).equals(
+        await readFile(resolve(expected, name)),
+      )
+    )
       throw new Error(`Generated file differs: ${name}`);
   await rm(output, { recursive: true, force: true });
   console.log("All generated outputs match the pinned pipeline.");
-} else console.log(`Generated ${dirs.length} distributions from ${provenance.schema_sha256}.`);
+} else
+  console.log(
+    `Generated ${dirs.length} distributions from ${provenance.schema_sha256}.`,
+  );

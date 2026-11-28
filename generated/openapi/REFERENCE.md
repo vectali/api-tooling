@@ -35,4 +35,3 @@ Responses: 200, 401, 403, 429, 500, 503.
 Export the saved SVG after validating account ownership. Native PDF/EPS/DXF generation also shares the account engine-attempt and concurrency limits; saved SVG downloads need no engine slot. PDF preserves vector paint; EPS uses a white matte and simplifies mesh paint. DXF exports outlines in millimeters at 96 px/inch. Does not consume another conversion. Account request limits depend on the active API plan and are shared with legacy routes and MCP; see x-vectali-plan-limits.
 
 Responses: 200, 400, 401, 403, 404, 429, 500, 502, 503.
-

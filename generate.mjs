@@ -75,6 +75,8 @@ const templateHashes = Object.fromEntries(
 );
 
 const provenance = {
+  pipeline_sha256: hash(await readFile(import.meta.filename)),
+  license_sha256: hash(await readFile(resolve(root, "LICENSE"))),
   schema_sha256: hash(await readFile(source)),
   forge: lock,
   templates: templateHashes,
@@ -109,7 +111,10 @@ async function put(dir, path, body) {
   const target = resolve(output, dir, path);
   await mkdir(resolve(target, ".."), { recursive: true });
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Serialize text files directly and JSON artifacts from structured values.
-  await writeFile(target, typeof body === "string" ? body : JSON.stringify(body, null, 2) + "\n");
+  await writeFile(
+    target,
+    typeof body === "string" ? body.replace(/\n+$/, "\n") : JSON.stringify(body, null, 2) + "\n",
+  );
 }
 
 for (const dir of dirs) {

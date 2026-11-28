@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { pathToFileURL } from "node:url";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
@@ -94,7 +95,7 @@ export async function main(args = process.argv.slice(2)) {
   console.log(`Saved ${values.output} (${result.bytes.length} bytes).`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   main().catch((error) => {
     if (error instanceof ApiError)
       console.error(

@@ -285,7 +285,7 @@ await cp(
 await put(
   "python",
   "pyproject.toml",
-  '[build-system]\nrequires = ["setuptools>=68"]\nbuild-backend = "setuptools.build_meta"\n\n[project]\nname = "vectali"\nversion = "0.1.0"\ndescription = "Vectali API client for image vectorization and vector downloads"\nrequires-python = ">=3.10"\nlicense = "Apache-2.0"\n\n[project.urls]\nRepository = "https://github.com/vectali/vectali-python"\n\n[tool.setuptools]\npackages = ["vectali"]\n',
+  '[build-system]\nrequires = ["setuptools==80.9.0"]\nbuild-backend = "setuptools.build_meta"\n\n[project]\nname = "vectali"\nversion = "0.1.0"\ndescription = "Vectali API client for image vectorization and vector downloads"\nrequires-python = ">=3.10"\nlicense = "Apache-2.0"\n\n[project.urls]\nRepository = "https://github.com/vectali/vectali-python"\n\n[tool.setuptools]\npackages = ["vectali"]\n',
 );
 
 await put(
@@ -312,7 +312,7 @@ for (const dir of ["typescript", "cli", "mcp"])
 await put(
   "python",
   ".github/workflows/test.yml",
-  `name: Test\non: [push, pull_request]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803\n      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1\n        with:\n          python-version: '3.12'\n      - run: python -m unittest discover -s tests\n`,
+  `name: Test\non: [push, pull_request]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803\n      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1\n        with:\n          python-version: '3.12'\n      - run: python -m pip install --no-deps .\n      - run: python -m unittest discover -s tests\n`,
 );
 
 for (const dir of ["typescript", "cli", "mcp"]) {

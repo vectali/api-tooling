@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 export const targets = Object.freeze({
   openapi: "openapi",
@@ -65,4 +66,12 @@ export function assertUpgrade(previous, next) {
     if (b[i] < a[i])
       throw new Error(`Refusing downgrade from ${previous} to ${next}`);
   }
+}
+
+export function assertDeployedSchema(local, deployed) {
+  assert.equal(
+    isDeepStrictEqual(JSON.parse(local), JSON.parse(deployed)),
+    true,
+    "Deploy the API contract before publishing clients",
+  );
 }

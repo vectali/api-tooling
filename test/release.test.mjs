@@ -11,6 +11,7 @@ import {
   contractManifest,
   bundleManifest,
   assertUpgrade,
+  assertDeployedSchema,
 } from "../release-lib.mjs";
 const revision = "a".repeat(40);
 const schema = JSON.stringify({ info: { version: "1.0.0" } });
@@ -113,4 +114,18 @@ test("archives are reproducible and reject traversal and symlinks", async () => 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("deployed contract comparison ignores JSON formatting but rejects changed schemas", () => {
+  const local = JSON.stringify(
+    { info: { version: "1.0.0", title: "API" } },
+    null,
+    2,
+  );
+  assertDeployedSchema(local, '{"info":{"title":"API","version":"1.0.0"}}');
+  assert.throws(
+    () =>
+      assertDeployedSchema(local, '{"info":{"title":"API","version":"2.0.0"}}'),
+    /Deploy/,
+  );
 });

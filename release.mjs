@@ -12,6 +12,7 @@ import {
   contractManifest,
   bundleManifest,
   assertUpgrade,
+  assertDeployedSchema,
 } from "./release-lib.mjs";
 
 const root = import.meta.dirname;
@@ -39,11 +40,7 @@ async function publishContract(specFile, releaseVersion, sourceCommit) {
     redirect: "error",
   });
   assert.equal(live.status, 200, "Live API contract is unavailable");
-  assert.equal(
-    sha256(await live.text()),
-    sha256(schema),
-    "Deploy the API contract before publishing clients",
-  );
+  assertDeployedSchema(schema, await live.text());
   const previous = JSON.parse(
     gh(["api", "repos/vectali/openapi/releases?per_page=100"]),
   );

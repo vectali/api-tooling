@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { resolve } from "node:path";
 import { registry } from "./registry.mjs";
-import { examples } from "./sdk-examples.mjs";
+import { renderReadme } from "./readmes.mjs";
 import { projectSchema } from "./schema-projection.mjs";
 import { runOpenApiGenerator } from "./openapi-generator.mjs";
 
@@ -149,25 +149,7 @@ export async function generateAdditional({ source, output, version, license }) {
       await writeFile(file, JSON.stringify(composer, null, 2) + "\n");
     }
     await mkdir(resolve(directory, "verification"), { recursive: true });
-    await writeFile(
-      resolve(directory, "README.md"),
-      `# Vectali ${name === "csharp" ? "C# / .NET" : name[0].toUpperCase() + name.slice(1)} SDK
-
-Generated from Vectali's published OpenAPI contract. Upload PNG/JPG/GIF/BMP/WebP artwork and retrieve SVG, PDF, EPS or DXF. [API keys](https://app.vectali.com/api) · [Generated API reference](./REFERENCE.md) · [Generator and release pipeline](https://github.com/vectali/api-tooling).
-
-This GitHub source release is version ${version}. Package registry publication is separate; no Maven Central, NuGet, Packagist or RubyGems listing is claimed. Go uses GitHub version tags.
-
-${examples[name].replaceAll("VERSION", version)}
-
-See the executable example in \`verification/\` and language-specific generated reference for client construction and method signatures. Tests use a local HTTP fixture and spend no real conversion credits.
-
-Every facade exposes health, allowance, multipart conversion and in-memory vector downloads. A successful conversion spends one existing API credit. Downloads do not consume another conversion credit. Free browser exports are separate from API allowance. Limits: 10 MiB, 4,000,000 pixels and 4096 per side.
-
-The facade configures bearer auth, a 260-second timeout, disabled redirects and no cookies. Health is public and sends no bearer token. Keep API keys on your server. There are no automatic conversion retries. Pass a unique Idempotency-Key and reuse both it and the original image bytes after an uncertain failure. Inspect error status, X-Vectali-Request-Id and Retry-After before deciding what to do next. Downloads return in-memory bytes. The facade owns and cleans up internal upload/download files, including on failure; callers never manage temporary files.
-
-Generated files are updated by verified release events. Edit the generator configuration or tests in api-tooling rather than this distribution. Provenance records the contract hash, generator artifact digest, reviewed tooling revision and target configuration.
-`,
-    );
+    await writeFile(resolve(directory, "README.md"), renderReadme(name, version));
   }
   await rm(projection);
 }

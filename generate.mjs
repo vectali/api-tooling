@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { registry } from "./registry.mjs";
 import { generatorLock } from "./openapi-generator.mjs";
 import { generateAdditional } from "./generate-additional.mjs";
+import { renderReadme } from "./readmes.mjs";
 
 const root = import.meta.dirname;
 const check = process.argv.includes("--check");
@@ -134,6 +135,7 @@ const provenance = {
     ),
   ),
   examples_sha256: hash(await readFile(resolve(root, "sdk-examples.mjs"))),
+  readmes_sha256: hash(await readFile(resolve(root, "readmes.mjs"))),
   schema_projection_sha256: hash(
     await readFile(resolve(root, "schema-projection.mjs")),
   ),
@@ -211,11 +213,7 @@ await put(
     .join("\n")}\n`,
 );
 
-await put(
-  "openapi",
-  "README.md",
-  "# Vectali OpenAPI\n\nCanonical public contract for the Vectali image-vectorization API.\n\n- [OpenAPI JSON](./openapi.json)\n- [Generated API reference](./REFERENCE.md)\n- [Live specification](https://api.vectali.com/openapi.json)\n- [Generation source](https://github.com/vectali/api-tooling)\n\nAuthentication is a server-side bearer API key from https://app.vectali.com/api. Conversion uses existing paid/granted API credits. Limits: 4 million pixels, 4096 per side, 10 MiB. Free browser exports are separate from API allowance. No purchases are performed by these clients.\n\nDo not edit generated files by hand. See provenance.json for the exact schema and generator inputs.\n",
-);
+await put("openapi", "README.md", renderReadme("openapi", releaseVersion));
 
 execFileSync(
   forge,
@@ -317,11 +315,7 @@ await put(
   `Includes generated Cloudflare Forge runtime. Copyright Cloudflare, Inc.\nLicensed under Apache-2.0. Source: ${lock.repository}, revision ${lock.revision}.\nVectali wrappers and templates: Copyright 2026 Vectali, Apache-2.0.\n`,
 );
 
-await put(
-  "typescript",
-  "README.md",
-  `# Vectali TypeScript SDK\n\nA Forge-generated client with native multipart uploads and byte-preserving vector downloads. Node.js 20+ and TypeScript 5.9+ (ES2022/DOM libraries).\n\nInstall from source until package-registry publication:\n\n\`\`\`sh\ngit clone https://github.com/vectali/vectali-typescript.git\ncd vectali-typescript && npm install && npm test\n\`\`\`\n\n\`\`\`ts\nimport { readFile, writeFile } from "node:fs/promises";\nimport { Vectali } from "./dist/index.js";\nconst client = new Vectali({ apiKey: process.env.VECTALI_API_KEY! });\nconst result = await client.convert(await readFile("logo.png"), { filename: "logo.png" });\nawait writeFile("logo.pdf", (await client.download(result.conversionId, "pdf")).bytes);\n\`\`\`\n\nconvert accepts Blob/File (inferring File.name), Uint8Array or ArrayBuffer plus filename, contentType and idempotencyKey options. health(call?) and getAllowance(call?) accept RequestOptions directly. download(id, format, call?) returns {bytes, contentType}. createClient, convertImage and getVector remain available for existing code. Timeout defaults to 260,000 ms; timeoutMs overrides it. Redirects and cookies are disabled. Uploads support PNG/JPG/GIF/BMP/WebP, 10 MiB, 4 million pixels and 4096 per side. A successful conversion spends one existing API credit; downloads do not. Idempotency keys are optional; omitted keys are UUID v4 values. Supply and reuse both key and image bytes on retries. Create a client without a token to call public health(); public operations never send Authorization. There are no automatic retries. Keep API keys out of browser apps, prompts, Git and logs. Failed responses throw ApiError with status, details and response headers (request ID, Retry-After). RequestOptions supports AbortSignal and onResponse.\n\nThe SDK uses camelCase results (conversionId, allowanceUsedThisCall); JSON wire names use snake_case. Forge generates every HTTP operation, including multipart uploads and binary downloads. Vectali's thin wrapper validates inputs, generates UUID v4 retry keys when omitted and supplies safe defaults. [Generation source and provenance](https://github.com/vectali/api-tooling).\n`,
-);
+await put("typescript", "README.md", renderReadme("typescript", releaseVersion));
 
 for (const dir of ["cli", "mcp"]) {
   await cp(resolve(output, "typescript/src"), resolve(output, dir, "src/sdk"), {
@@ -387,17 +381,9 @@ execFileSync(
   { stdio: "inherit" },
 );
 
-await put(
-  "cli",
-  "README.md",
-  `# Vectali CLI\n\nConvert images and download SVG/PDF/EPS/DXF using existing Vectali API credits. No purchases, no automatic retries. Node.js 20+.\n\n\`\`\`sh\ngit clone https://github.com/vectali/vectali-cli.git\ncd vectali-cli && npm install && npm test\nexport VECTALI_API_KEY=... # set privately; never paste the key into prompts or Git\nnode dist/cli.js allowance\nnode dist/cli.js convert logo.png --idempotency-key your-request-uuid -o logo.svg\nnode dist/cli.js download CONVERSION_UUID --format pdf -o logo.pdf\n\`\`\`\n\nRun \`node dist/cli.js --help\` for options. The request key is printed before upload; reuse it with the same bytes after an uncertain network failure. Convert saves <input-basename>.svg beside the input by default. Use -o - to write only SVG to stdout (metadata goes to stderr). The destination is reserved before upload; existing files are never overwritten. Health works without VECTALI_API_KEY. Limits: 10 MiB, 4 million pixels, 4096 per side. A successful conversion spends one existing API credit; downloads do not. [API keys](https://app.vectali.com/api) · [Generation source](https://github.com/vectali/api-tooling).\n`,
-);
+await put("cli", "README.md", renderReadme("cli", releaseVersion));
 
-await put(
-  "mcp",
-  "README.md",
-  `# Vectali local MCP server\n\nFor local stdio MCP clients using a server-side API key. The hosted OAuth MCP at https://api.vectali.com/mcp remains the recommended connector for ChatGPT, Claude and Grok. This repository does not replace it.\n\nNode.js 20+. Clone, run \`npm install && npm test\`, then configure your client:\n\n\`\`\`json\n{"mcpServers":{"vectali-local":{"command":"node","args":["/absolute/path/vectali-mcp/dist/server.js"],"env":{"VECTALI_API_KEY":"SET_PRIVATELY_IN_YOUR_CLIENT"}}}}\n\`\`\`\n\nForge generates tool metadata for health, getAllowance, convertImage and getVector. Vectali's wrapper handles multipart and binary responses. Tool input schemas are derived from the runtime Zod definitions. convertImage accepts body.image = {content: BASE64, filename?, contentType?} or {path: LOCAL_PATH, filename?, contentType?}. Optional idempotency_key (or legacy headers["idempotency-key"]) defaults to UUID v4; the top-level key takes precedence. Supply and reuse key and bytes on retries. A successful conversion consumes one existing API credit. getVector returns a base64 embedded resource, preserving PDF/binary bytes. Local paths require VECTALI_WORKSPACE_ROOTS, a JSON array of absolute workspace directories (or createServer third argument {workspaceRoots: [...]}); local reads are disabled by default. Relative paths resolve against the first root. Absolute paths must fall within a configured root. Traversal, symlink components, non-regular files and files over 10 MiB are rejected. Only explicitly trusted workspace directories should be configured. The server never fetches arbitrary image URLs, purchases plans or modifies billing. There are no automatic retries.\n\nUpload limits: 10 MiB, 4 million pixels, 4096 per side. Use local paths to avoid putting large base64 images in context. Base64 inputs are limited to 13,981,016 characters and decoded uploads to 10 MiB. Binary outputs can still exceed a host context limit. Keep keys private. [Generation source](https://github.com/vectali/api-tooling).\n`,
-);
+await put("mcp", "README.md", renderReadme("mcp", releaseVersion));
 
 await put(
   "python",
@@ -442,11 +428,7 @@ await put(
   ).replace('"VERSION"', JSON.stringify(releaseVersion)),
 );
 
-await put(
-  "python",
-  "README.md",
-  `# Vectali Python client\n\nPython 3.10+, standard library only at runtime. OpenAPI-derived routes and limits plus a tested Vectali multipart/binary adapter. This is a Vectali template target; Forge does not currently ship a Python generator.\n\nClone this repository, run \`python -m pip install .\` and \`python -m unittest discover -s tests\`. Package-registry publication is separate.\n\n\`\`\`python\nfrom pathlib import Path\nfrom vectali import Vectali\nclient = Vectali(api_key)  # read api_key from your environment\nresult = client.convert_image(Path("logo.png"))\nPath("logo.pdf").write_bytes(client.get_vector(result["conversion_id"], vector_format="pdf"))\n\`\`\`\n\nconvert_image accepts bytes, pathlib.Path (inferring filename/type), or a borrowed binary stream. TypedDict Conversion and BillingSummary keep runtime results as plain dictionaries. The package ships py.typed for mypy/Pyright. get_vector accepts vector_format and the legacy format keyword. Limits: 10 MiB, 4 million pixels, 4096 per side. A successful conversion uses one existing API credit; downloads do not. Idempotency keys are optional and default to UUID v4. Supply and reuse the same key AND bytes after uncertain failures. Vectali().health() works without a token and sends no Authorization header. No automatic retries; HTTP failures raise VectaliError with status, details, request_id and retry_after. Default timeout is 260 seconds. Redirects are refused to protect credentials. Keep keys in environment variables, never source control or browser code. [Generation source](https://github.com/vectali/api-tooling).\n`,
-);
+await put("python", "README.md", renderReadme("python", releaseVersion));
 
 for (const dir of ["cli", "mcp"]) {
   await mkdir(resolve(output, dir, "test"), { recursive: true });

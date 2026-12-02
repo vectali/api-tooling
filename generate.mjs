@@ -320,7 +320,7 @@ await put(
 await put(
   "typescript",
   "README.md",
-  `# Vectali TypeScript SDK\n\nA Forge-generated client with native multipart uploads and byte-preserving vector downloads. Node.js 20+ and TypeScript 5.9+ (ES2022/DOM libraries).\n\nInstall from source until package-registry publication:\n\n\`\`\`sh\ngit clone https://github.com/vectali/vectali-typescript.git\ncd vectali-typescript && npm install && npm test\n\`\`\`\n\n\`\`\`ts\nimport { readFile, writeFile } from "node:fs/promises";\nimport { createClient } from "./dist/index.js";\nconst client = createClient({ token: process.env.VECTALI_API_KEY! });\nconst allowance = await client.getAllowance();\nconst result = await client.convertImage({\n  image: new Blob([await readFile("logo.png")]),\n  filename: "logo.png",\n  idempotencyKey: "your-unique-request-uuid",\n});\nawait writeFile("logo.svg", result.svg);\nconst pdf = await client.getVector({ conversionId: result.conversionId, format: "pdf" });\nawait writeFile("logo.pdf", pdf.bytes);\n\`\`\`\n\nUploads support PNG/JPG/GIF/BMP/WebP, 10 MiB, 4 million pixels and 4096 per side. A successful conversion spends one existing API credit; downloads do not. Idempotency keys are optional; omitted keys are UUID v4 values. Supply and reuse both key and image bytes on retries. Create a client without a token to call public health(); public operations never send Authorization. There are no automatic retries. Keep API keys out of browser apps, prompts, Git and logs. Failed responses throw ApiError with status, details and response headers (request ID, Retry-After). RequestOptions supports AbortSignal and onResponse.\n\nThe SDK uses camelCase results (conversionId, allowanceUsedThisCall); JSON wire names use snake_case. Forge generates every HTTP operation, including multipart uploads and binary downloads. Vectali's thin wrapper validates inputs, generates UUID v4 retry keys when omitted and supplies safe defaults. [Generation source and provenance](https://github.com/vectali/api-tooling).\n`,
+  `# Vectali TypeScript SDK\n\nA Forge-generated client with native multipart uploads and byte-preserving vector downloads. Node.js 20+ and TypeScript 5.9+ (ES2022/DOM libraries).\n\nInstall from source until package-registry publication:\n\n\`\`\`sh\ngit clone https://github.com/vectali/vectali-typescript.git\ncd vectali-typescript && npm install && npm test\n\`\`\`\n\n\`\`\`ts\nimport { readFile, writeFile } from "node:fs/promises";\nimport { Vectali } from "./dist/index.js";\nconst client = new Vectali({ apiKey: process.env.VECTALI_API_KEY! });\nconst result = await client.convert(await readFile("logo.png"), { filename: "logo.png" });\nawait writeFile("logo.pdf", (await client.download(result.conversionId, "pdf")).bytes);\n\`\`\`\n\nconvert accepts Blob/File (inferring File.name), Uint8Array or ArrayBuffer plus filename, contentType and idempotencyKey options. health(call?) and getAllowance(call?) accept RequestOptions directly. download(id, format, call?) returns {bytes, contentType}. createClient, convertImage and getVector remain available for existing code. Timeout defaults to 260,000 ms; timeoutMs overrides it. Redirects and cookies are disabled. Uploads support PNG/JPG/GIF/BMP/WebP, 10 MiB, 4 million pixels and 4096 per side. A successful conversion spends one existing API credit; downloads do not. Idempotency keys are optional; omitted keys are UUID v4 values. Supply and reuse both key and image bytes on retries. Create a client without a token to call public health(); public operations never send Authorization. There are no automatic retries. Keep API keys out of browser apps, prompts, Git and logs. Failed responses throw ApiError with status, details and response headers (request ID, Retry-After). RequestOptions supports AbortSignal and onResponse.\n\nThe SDK uses camelCase results (conversionId, allowanceUsedThisCall); JSON wire names use snake_case. Forge generates every HTTP operation, including multipart uploads and binary downloads. Vectali's thin wrapper validates inputs, generates UUID v4 retry keys when omitted and supplies safe defaults. [Generation source and provenance](https://github.com/vectali/api-tooling).\n`,
 );
 
 for (const dir of ["cli", "mcp"]) {
@@ -402,7 +402,7 @@ await put(
 await put(
   "python",
   "vectali/__init__.py",
-  "from ._version import __version__\nfrom .client import Vectali, VectaliError\n__all__ = ['Vectali', 'VectaliError']\n",
+  "from ._version import __version__\nfrom .client import Vectali, VectaliError, Conversion, BillingSummary, VectorFormat\n__all__ = ['Vectali', 'VectaliError', 'Conversion', 'BillingSummary', 'VectorFormat']\n",
 );
 
 await put(
@@ -414,6 +414,11 @@ await put(
 await cp(
   resolve(root, "templates/python/client.py"),
   resolve(output, "python/vectali/client.py"),
+);
+
+await cp(
+  resolve(root, "templates/python/py.typed"),
+  resolve(output, "python/vectali/py.typed"),
 );
 
 await put(
@@ -432,15 +437,15 @@ await cp(
 await put(
   "python",
   "pyproject.toml",
-  '[build-system]\nrequires = ["setuptools==80.9.0"]\nbuild-backend = "setuptools.build_meta"\n\n[project]\nname = "vectali"\nversion = "' +
-    releaseVersion +
-    '"\ndescription = "Vectali API client for image vectorization and vector downloads"\nrequires-python = ">=3.10"\nlicense = "Apache-2.0"\n\n[project.urls]\nRepository = "https://github.com/vectali/vectali-python"\n\n[tool.setuptools]\npackages = ["vectali"]\n',
+  (
+    await readFile(resolve(root, "templates/python/pyproject.toml"), "utf8")
+  ).replace('"VERSION"', JSON.stringify(releaseVersion)),
 );
 
 await put(
   "python",
   "README.md",
-  `# Vectali Python client\n\nPython 3.10+, standard library only at runtime. OpenAPI-derived routes and limits plus a tested Vectali multipart/binary adapter. This is a Vectali template target; Forge does not currently ship a Python generator.\n\nClone this repository, run \`python -m pip install .\` and \`python -m unittest discover -s tests\`. Package-registry publication is separate.\n\n\`\`\`python\nimport os\nfrom pathlib import Path\nfrom vectali import Vectali\nclient = Vectali(os.environ["VECTALI_API_KEY"])\nprint(client.get_allowance())\nresult = client.convert_image(Path("logo.png").read_bytes(),\n    idempotency_key="your-unique-request-uuid", filename="logo.png", content_type="image/png")\nPath("logo.svg").write_text(result["svg"], encoding="utf-8")\nPath("logo.pdf").write_bytes(client.get_vector(result["conversion_id"], "pdf"))\n\`\`\`\n\nLimits: 10 MiB, 4 million pixels, 4096 per side. A successful conversion uses one existing API credit; downloads do not. Idempotency keys are optional and default to UUID v4. Supply and reuse the same key AND bytes after uncertain failures. Vectali().health() works without a token and sends no Authorization header. No automatic retries; HTTP failures raise VectaliError with status, details, request_id and retry_after. Default timeout is 260 seconds. Redirects are refused to protect credentials. Keep keys in environment variables, never source control or browser code. [Generation source](https://github.com/vectali/api-tooling).\n`,
+  `# Vectali Python client\n\nPython 3.10+, standard library only at runtime. OpenAPI-derived routes and limits plus a tested Vectali multipart/binary adapter. This is a Vectali template target; Forge does not currently ship a Python generator.\n\nClone this repository, run \`python -m pip install .\` and \`python -m unittest discover -s tests\`. Package-registry publication is separate.\n\n\`\`\`python\nfrom pathlib import Path\nfrom vectali import Vectali\nclient = Vectali(api_key)  # read api_key from your environment\nresult = client.convert_image(Path("logo.png"))\nPath("logo.pdf").write_bytes(client.get_vector(result["conversion_id"], vector_format="pdf"))\n\`\`\`\n\nconvert_image accepts bytes, pathlib.Path (inferring filename/type), or a borrowed binary stream. TypedDict Conversion and BillingSummary keep runtime results as plain dictionaries. The package ships py.typed for mypy/Pyright. get_vector accepts vector_format and the legacy format keyword. Limits: 10 MiB, 4 million pixels, 4096 per side. A successful conversion uses one existing API credit; downloads do not. Idempotency keys are optional and default to UUID v4. Supply and reuse the same key AND bytes after uncertain failures. Vectali().health() works without a token and sends no Authorization header. No automatic retries; HTTP failures raise VectaliError with status, details, request_id and retry_after. Default timeout is 260 seconds. Redirects are refused to protect credentials. Keep keys in environment variables, never source control or browser code. [Generation source](https://github.com/vectali/api-tooling).\n`,
 );
 
 for (const dir of ["cli", "mcp"]) {

@@ -1,18 +1,20 @@
 <?php
 require __DIR__ . '/../vendor/autoload.php';
 function check($ok) { if (!$ok) throw new RuntimeException('SDK contract assertion failed'); }
-function client($token) {
- return new Vectali\Api\DefaultApi(new GuzzleHttp\Client(['allow_redirects'=>false,'timeout'=>260]),(new Vectali\Configuration())->setHost(getenv('VECTALI_TEST_ORIGIN'))->setAccessToken($token));
-}
+function client($token) { return new Vectali\Client($token, getenv('VECTALI_TEST_ORIGIN')); }
 $c=client('test-valid');check($c->health()->getOk());check($c->getAllowance()->getApiCredits()->getAvailable()===2);
-for($i=0;$i<2;$i++) {
- $result=$c->convertImage(new SplFileObject(getenv('VECTALI_TEST_IMAGE'),'rb'),'fixture-idempotency-001');
- $id=$result->getConversionId();check($result->getReusedResult()===($i===1));check($result->getAllowanceUsedThisCall()===(1-$i));
+$path=getenv('VECTALI_TEST_IMAGE');$image=file_get_contents($path);$stream=fopen($path,'rb');
+foreach([$path,$image,$stream] as $i=>$input) {
+ $result=$c->convert($input,filename:'sticker.png',idempotencyKey:'fixture-idempotency-001');
+ $id=$result->getConversionId();check($result->getReusedResult()===($i>0));check($result->getAllowanceUsedThisCall()===($i===0?1:0));
 }
-foreach(['svg','pdf','eps','dxf'] as $format) {
- $file=$c->getVector($id,$format);$path=$file->getPathname();check(file_get_contents($path)===pack('C*',37,80,68,70,0,128,255));unset($file);unlink($path);
-}
+check(is_resource($stream));fclose($stream);
+foreach(['svg','pdf','eps','dxf'] as $format) check($c->download($id,$format)===pack('C*',37,80,68,70,0,128,255));
 foreach(['test-revoked'=>401,'test-rate-limit'=>429,'test-redirect'=>302] as $token=>$status) {
  try{client($token)->getAllowance();throw new RuntimeException('Expected HTTP error');}
  catch(Vectali\ApiException $e){check($e->getCode()===$status);$headers=array_change_key_case($e->getResponseHeaders());check($headers['x-vectali-request-id'][0]==='fixture-request');if($status===429)check($headers['retry-after'][0]==='20');}
 }
+try{client('test-revoked')->convert($image,filename:'sticker.png',idempotencyKey:'fixture-idempotency-001');throw new RuntimeException('Expected HTTP error');}catch(Vectali\ApiException $e){check($e->getCode()===401);}
+try{client('test-revoked')->download($id,'pdf');throw new RuntimeException('Expected HTTP error');}catch(Vectali\ApiException $e){check($e->getCode()===401);}
+
+check(count(scandir(getenv('VECTALI_TEST_TEMP')))===2);

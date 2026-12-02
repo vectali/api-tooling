@@ -4,12 +4,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	vectali "github.com/vectali/vectali-go"
-	"io"
-	"net/http"
 	"os"
-	"time"
 )
 
 func check(ok bool) {
@@ -17,45 +15,58 @@ func check(ok bool) {
 		panic("SDK contract assertion failed")
 	}
 }
-func client(token string) (*vectali.APIClient, context.Context) {
-	config := vectali.NewConfiguration()
-	config.Servers = vectali.ServerConfigurations{{URL: os.Getenv("VECTALI_TEST_ORIGIN")}}
-	config.HTTPClient = &http.Client{Timeout: 260 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return vectali.NewAPIClient(config), context.WithValue(context.Background(), vectali.ContextAccessToken, token)
+func client(token string) *vectali.Client {
+	return vectali.NewClient(token, vectali.WithBaseURL(os.Getenv("VECTALI_TEST_ORIGIN")))
 }
 func main() {
-	c, ctx := client("test-valid")
-	_, r, e := c.DefaultAPI.Health(ctx).Execute()
-	check(e == nil && r.StatusCode == 200)
-	b, _, e := c.DefaultAPI.GetAllowance(ctx).Execute()
+	c := client("test-valid")
+	ctx := context.Background()
+	_, e := c.Health(ctx)
+	check(e == nil)
+	b, e := c.GetAllowance(ctx)
 	check(e == nil && b.ApiCredits.Available == 2)
 	id := ""
-	for i := 0; i < 2; i++ {
-		f, e := os.Open(os.Getenv("VECTALI_TEST_IMAGE"))
-		check(e == nil)
-		v, _, e := c.DefaultAPI.ConvertImage(ctx).Image(f).IdempotencyKey("fixture-idempotency-001").Execute()
-		f.Close()
+	data, e := os.ReadFile(os.Getenv("VECTALI_TEST_IMAGE"))
+	check(e == nil)
+	stream, e := os.Open(os.Getenv("VECTALI_TEST_IMAGE"))
+	check(e == nil)
+	defer stream.Close()
+	for i, image := range []any{os.Getenv("VECTALI_TEST_IMAGE"), data, stream} {
+		v, e := c.Convert(ctx, image, vectali.ConvertOptions{Filename: "sticker.png", IdempotencyKey: "fixture-idempotency-001"})
 		check(e == nil)
 		id = v.ConversionId
-		check(v.GetReusedResult() == (i == 1))
-		check(fmt.Sprint(v.GetAllowanceUsedThisCall()) == fmt.Sprint(1-i))
+		check(v.GetReusedResult() == (i > 0))
+		used := 0
+		if i == 0 {
+			used = 1
+		}
+		check(fmt.Sprint(v.GetAllowanceUsedThisCall()) == fmt.Sprint(used))
 	}
+
 	for _, format := range []string{"svg", "pdf", "eps", "dxf"} {
-		f, _, e := c.DefaultAPI.GetVector(ctx, id, format).Execute()
+		data, e := c.Download(ctx, id, format)
 		check(e == nil)
-		data, e := io.ReadAll(f)
-		check(e == nil)
-		f.Close()
-		os.Remove(f.Name())
 		check(bytes.Equal(data, []byte{37, 80, 68, 70, 0, 128, 255}))
 	}
 	for token, status := range map[string]int{"test-revoked": 401, "test-rate-limit": 429, "test-redirect": 302} {
-		c, ctx := client(token)
-		_, r, e := c.DefaultAPI.GetAllowance(ctx).Execute()
+		c := client(token)
+		_, e := c.GetAllowance(ctx)
+		var failure *vectali.ResponseError
+		check(errors.As(e, &failure))
+		r := failure.Response
 		check(e != nil && r.StatusCode == status)
 		check(r.Header.Get("X-Vectali-Request-Id") == "fixture-request")
 		if status == 429 {
 			check(r.Header.Get("Retry-After") == "20")
 		}
 	}
+	_, e = client("test-revoked").Convert(ctx, data, vectali.ConvertOptions{Filename: "sticker.png", IdempotencyKey: "fixture-idempotency-001"})
+	check(e != nil)
+	_, e = client("test-revoked").Download(ctx, id, "pdf")
+	check(e != nil)
+	_, e = stream.Stat()
+	check(e == nil)
+	files, e := os.ReadDir(os.Getenv("VECTALI_TEST_TEMP"))
+	check(e == nil && len(files) == 0)
+
 }

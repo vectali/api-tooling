@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, rm, mkdir, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -37,6 +37,8 @@ const billing = {
 export async function withFixture(execute) {
   const temporary = await mkdtemp(join(tmpdir(), "vectali-sdk-"));
   const input = join(temporary, "sticker.png");
+  const artifacts = join(temporary, "client-temp");
+  await mkdir(artifacts);
   await writeFile(input, image);
   const counts = new Map(),
     errors = [];
@@ -52,12 +54,19 @@ export async function withFixture(execute) {
     try {
       const key = `${req.method} ${req.url} ${req.headers.authorization ?? ""}`;
       counts.set(key, (counts.get(key) ?? 0) + 1);
+      assert.equal(req.headers.cookie, undefined, "Client retained a cookie");
+      res.setHeader("Set-Cookie", "fixture=must-not-return; Path=/");
       res.setHeader("X-Vectali-Request-Id", "fixture-request");
       const json = (status, body) => {
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
       };
       if (req.url === "/health") {
+        assert.equal(
+          req.headers.authorization,
+          undefined,
+          "Health sent credentials",
+        );
         assert.equal(req.method, "GET");
         return json(200, { ok: true });
       }
@@ -121,6 +130,11 @@ export async function withFixture(execute) {
       await execute({
         VECTALI_TEST_ORIGIN: `http://127.0.0.1:${server.address().port}`,
         VECTALI_TEST_IMAGE: input,
+        VECTALI_TEST_TEMP: artifacts,
+        TMPDIR: artifacts,
+        TMP: artifacts,
+        TEMP: artifacts,
+        DOTNET_EnableDiagnostics: "0",
       });
     } catch (error) {
       if (errors.length)
@@ -129,10 +143,15 @@ export async function withFixture(execute) {
     }
     assert.deepEqual(errors, []);
     assert.equal(trapRequests, 0, "Client followed an authentication redirect");
-    assert.equal(conversions, 2);
+    assert.equal(conversions, 3);
+    assert.deepEqual(
+      await readdir(artifacts),
+      [],
+      "Facade leaked temporary files or directories",
+    );
     assert.equal(
       [...counts.values()].reduce((a, b) => a + b, 0),
-      11,
+      14,
       "Unexpected retries or missing operations",
     );
     for (const token of ["test-revoked", "test-rate-limit", "test-redirect"])
@@ -142,7 +161,7 @@ export async function withFixture(execute) {
         "Unexpected retry",
       );
     console.log(
-      "Verified multipart bytes, replay, four binary formats, revocation, rate-limit headers, no redirects and no automatic retries.",
+      "Verified facade paths/bytes/streams, replay, four binary formats, error diagnostics, no cookies/redirects/retries and zero temporary files.",
     );
   } finally {
     server.closeAllConnections();

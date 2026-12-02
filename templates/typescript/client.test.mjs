@@ -229,7 +229,14 @@ test("published types allow tokenless health and conversion without an idempoten
   await writeFile(
     source,
     `
-    import { createClient, type ConvertImageRequest } from "../../dist/index.js";
+    import { Vectali, createClient, type ConvertImageRequest, type Conversion, type BillingSummary } from "../../dist/index.js";
+    const facade = new Vectali({ apiKey: "test-only", timeoutMs: 260_000 });
+    const converted: Promise<Conversion> = facade.convert(new Uint8Array([1]), { filename: "logo.png", contentType: "image/png" });
+    facade.convert(new ArrayBuffer(1));
+    facade.convert(new File(["x"], "logo.png"));
+    const allowance: Promise<BillingSummary> = facade.getAllowance({ signal: new AbortController().signal });
+    facade.health({ onResponse: response => console.log(response.status) });
+    facade.download("123e4567-e89b-42d3-a456-426614174000", "pdf");
     createClient().health();
     createClient({}).health();
     const request: ConvertImageRequest = { image: new Blob(["x"]) };
@@ -255,4 +262,97 @@ test("published types allow tokenless health and conversion without an idempoten
     { encoding: "utf8" },
   );
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("Vectali facade accepts native images, forwards call options and preserves aliases", async () => {
+  const { Vectali } = await import("../dist/index.js");
+  const images = [
+    new File(["x"], "native.webp", { type: "image/webp" }),
+    new Blob(["x"]),
+    new Uint8Array([120]),
+    new Uint8Array([120]).buffer,
+  ];
+  let conversions = 0,
+    responses = 0;
+  const call = {
+    headers: { "X-Call": "forwarded" },
+    onResponse() {
+      responses++;
+    },
+  };
+  const client = new Vectali({
+    apiKey: "test-only",
+    fetch: async (url, init) => {
+      assert.equal(init.credentials, "omit");
+      assert.equal(init.redirect, "error");
+      assert.ok(init.signal instanceof AbortSignal);
+      assert.equal(init.headers.get("X-Call"), "forwarded");
+      if (String(url).endsWith("/health")) {
+        assert.equal(init.headers.has("Authorization"), false);
+        return Response.json({ ok: true });
+      }
+      assert.equal(init.headers.get("Authorization"), "Bearer test-only");
+      if (String(url).endsWith("/billing"))
+        return Response.json({ mode: "test" });
+      if (String(url).endsWith("/pdf"))
+        return new Response(new Uint8Array([0, 128, 255]));
+      const image = init.body.get("image");
+      assert.equal(
+        image.name,
+        conversions++ === 0 ? "native.webp" : "custom.png",
+      );
+      assert.equal(image.type, conversions === 1 ? "image/webp" : "image/png");
+      assert.equal(await image.text(), "x");
+      return Response.json({
+        conversion_id: id,
+        svg: "<svg/>",
+        format: "svg",
+        paths: 1,
+        processing_ms: 2,
+        optimized_bytes: 6,
+      });
+    },
+  });
+  for (const [i, image] of images.entries()) {
+    const result = await client.convert(
+      image,
+      i === 0 ? {} : { filename: "custom.png", contentType: "image/png" },
+      call,
+    );
+    assert.equal(result.conversionId, id);
+  }
+  assert.deepEqual(await client.health(call), { ok: true });
+  assert.deepEqual(await client.getAllowance(call), { mode: "test" });
+  assert.deepEqual(
+    (await client.download(id, "pdf", call)).bytes,
+    new Uint8Array([0, 128, 255]),
+  );
+  assert.equal(responses, 7);
+  assert.ok(createClient() instanceof Vectali);
+});
+
+test("facade timeout aborts requests and accepts tokenless health", async () => {
+  const { Vectali } = await import("../dist/index.js");
+  const client = new Vectali({
+    timeoutMs: 10,
+    fetch: async (_url, init) => {
+      assert.equal(init.headers.has("Authorization"), false);
+      return new Promise((_resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("Timeout did not abort")),
+          500,
+        );
+        init.signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            reject(init.signal.reason);
+          },
+          { once: true },
+        );
+      });
+    },
+  });
+  await assert.rejects(client.health(), (e) => e.name === "TimeoutError");
+  assert.throws(() => new Vectali({ timeoutMs: 0 }), /timeoutMs/);
 });

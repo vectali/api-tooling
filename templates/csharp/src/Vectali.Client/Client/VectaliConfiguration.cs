@@ -20,7 +20,7 @@ public partial class HostConfiguration
         Action<IHttpClientBuilder>? userBuilder, ref bool suppressDefault)
     {
         builder.ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(260));
-        builder.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        builder.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         userBuilder?.Invoke(builder);
         suppressDefault = true;
     }

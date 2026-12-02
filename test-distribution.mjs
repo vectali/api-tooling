@@ -49,7 +49,16 @@ export async function testDistribution(target, cwd) {
     await exec("python3", ["-m", "unittest", "discover", "-s", "tests"]);
     return;
   }
-  if (preset === "go") await exec("go", ["test", "-mod=readonly", "./..."]);
+  if (preset === "go") {
+    await exec("go", ["test", "-mod=readonly", "./..."]);
+    await exec("go", [
+      "build",
+      "-mod=readonly",
+      "-o",
+      "bin/verify",
+      "./verification",
+    ]);
+  }
   if (preset === "java")
     await exec(process.env.MAVEN_BIN ?? "mvn", [
       "-B",
@@ -105,12 +114,12 @@ export async function testDistribution(target, cwd) {
       BUNDLE_FROZEN: "true",
     });
   await withFixture(async (env) => {
-    if (preset === "go")
-      await exec("go", ["run", "-mod=readonly", "./verification"], env);
+    if (preset === "go") await exec(resolve(cwd, "bin/verify"), [], env);
     if (preset === "java")
       await exec(
         javaBinary(),
         [
+          "-Djava.io.tmpdir=" + env.VECTALI_TEST_TEMP,
           "-cp",
           resolve(cwd, "target/classes") +
             delimiter +
@@ -124,10 +133,19 @@ export async function testDistribution(target, cwd) {
     if (preset === "csharp")
       await exec(
         process.env.DOTNET_BIN ?? "dotnet",
-        ["run", "--project", "verification/Verify.csproj", "--no-build"],
+        ["exec", "verification/bin/Debug/net8.0/Verify.dll"],
         env,
       );
-    if (preset === "php") await exec("php", ["verification/verify.php"], env);
+    if (preset === "php")
+      await exec(
+        "php",
+        [
+          "-d",
+          "sys_temp_dir=" + env.VECTALI_TEST_TEMP,
+          "verification/verify.php",
+        ],
+        env,
+      );
     if (preset === "ruby")
       await exec(
         process.env.BUNDLE_BIN ?? "bundle",

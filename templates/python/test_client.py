@@ -168,6 +168,7 @@ class ClientTests(unittest.TestCase):
         self.assertIs(get_type_hints(Vectali.get_allowance)["return"], BillingSummary)
         self.assertIn("conversion_id", Conversion.__required_keys__)
         self.assertIn("apiCredits", BillingSummary.__required_keys__)
+        self.assertIn("freeApiConversions", BillingSummary.__required_keys__)
         self.assertTrue(
             (Path(__import__("vectali").__file__).parent / "py.typed").is_file()
         )

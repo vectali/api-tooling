@@ -34,6 +34,10 @@ class Credits(TypedDict):
     available: int
 
 
+class ApiCredits(Credits, total=False):
+    granted: int
+
+
 class FreeExports(TypedDict):
     limit: Literal[3]
     used: int
@@ -60,11 +64,12 @@ class ApiStarter(_ApiStarterRequired, total=False):
 
 class _BillingRequired(TypedDict):
     mode: Literal["test", "live"]
-    apiCredits: Credits
+    apiCredits: ApiCredits
     apiStarter: ApiStarter
     webCredits: Credits
     webPro: WebPro
     freeExports: FreeExports
+    freeApiConversions: FreeExports
     customerPortalAvailable: bool
 
 

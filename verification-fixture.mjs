@@ -12,8 +12,9 @@ const billing = {
   mode: "test",
   availablePlans: ["api_starter"],
   freeExports: { limit: 3, used: 0, remaining: 3 },
+  freeApiConversions: { limit: 3, used: 1, remaining: 2 },
   webCredits: { available: 0 },
-  apiCredits: { available: 2 },
+  apiCredits: { available: 2, granted: 0 },
   webPro: {
     active: false,
     status: null,

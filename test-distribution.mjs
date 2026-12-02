@@ -29,6 +29,18 @@ export async function testDistribution(target, cwd) {
     return;
   }
   if (preset === "node") {
+    const manifest = JSON.parse(await readFile(resolve(cwd, "package.json")));
+    const lock = JSON.parse(await readFile(resolve(cwd, "package-lock.json")));
+    const tsconfig = JSON.parse(await readFile(resolve(cwd, "tsconfig.json")));
+    assert.equal(manifest.engines.node, ">=20");
+    assert.match(manifest.devDependencies.typescript, /^5\./);
+    assert.match(manifest.devDependencies["@types/node"], /^20\./);
+    assert.deepEqual(
+      lock.packages[""].devDependencies,
+      manifest.devDependencies,
+    );
+    assert.deepEqual(lock.packages[""].engines, manifest.engines);
+    assert.equal(tsconfig.compilerOptions.target, "ES2022");
     await exec("npm", ["ci", "--ignore-scripts"]);
     await exec("npm", ["test"]);
     return;
@@ -47,12 +59,32 @@ export async function testDistribution(target, cwd) {
       "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath",
       "-Dmdep.outputFile=target/classpath.txt",
     ]);
-  if (preset === "csharp")
+  if (preset === "csharp") {
+    const project = await readFile(
+      resolve(cwd, "src/Vectali.Client/Vectali.Client.csproj"),
+      "utf8",
+    );
+    const verification = await readFile(
+      resolve(cwd, "verification/Verify.csproj"),
+      "utf8",
+    );
+    assert.ok(project.includes("<TargetFramework>net8.0</TargetFramework>"));
+    assert.ok(
+      verification.includes("<TargetFramework>net8.0</TargetFramework>"),
+    );
+    for (const file of [
+      "src/Vectali.Client/packages.lock.json",
+      "verification/packages.lock.json",
+    ]) {
+      const lock = JSON.parse(await readFile(resolve(cwd, file)));
+      assert.deepEqual(Object.keys(lock.dependencies), ["net8.0"]);
+    }
     await exec(process.env.DOTNET_BIN ?? "dotnet", [
       "restore",
       "verification/Verify.csproj",
       "--locked-mode",
     ]);
+  }
   if (preset === "csharp")
     await exec(process.env.DOTNET_BIN ?? "dotnet", [
       "build",

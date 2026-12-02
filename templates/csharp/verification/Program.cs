@@ -8,7 +8,8 @@ static ServiceProvider Provider(string token) {
  var services=new ServiceCollection();services.AddLogging();
  services.AddApi(options=>{
   options.AddTokens(new BearerToken(token));
-  options.AddApiHttpClients(c=>{c.BaseAddress=new Uri(Environment.GetEnvironmentVariable("VECTALI_TEST_ORIGIN")!);c.Timeout=TimeSpan.FromSeconds(260);},b=>b.ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false}));
+  // This bearer-auth fixture does not use cookies (or host-domain discovery).
+  options.AddApiHttpClients(c=>{c.BaseAddress=new Uri(Environment.GetEnvironmentVariable("VECTALI_TEST_ORIGIN")!);c.Timeout=TimeSpan.FromSeconds(260);},b=>b.ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}));
  });
  return services.BuildServiceProvider();
 }

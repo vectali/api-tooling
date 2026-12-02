@@ -29,7 +29,10 @@ test("CLI help, missing key, upload, download, binary and file protection", asyn
 
   const server = createServer(async (req, res) => {
     calls++;
-    assert.equal(req.headers.authorization, "Bearer test-only");
+    assert.equal(
+      req.headers.authorization,
+      req.url === "/health" ? undefined : "Bearer test-only",
+    );
 
     if (req.url === "/health") {
       res.setHeader("Content-Type", "application/json");
@@ -39,7 +42,10 @@ test("CLI help, missing key, upload, download, binary and file protection", asyn
     }
 
     if (req.url === "/api/v1/vectorize") {
-      assert.equal(req.headers["idempotency-key"], "request-cli-123");
+      assert.match(
+        req.headers["idempotency-key"],
+        /^(request-cli-123|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/,
+      );
       const chunks = [];
 
       for await (const chunk of req) chunks.push(chunk);
@@ -72,7 +78,10 @@ test("CLI help, missing key, upload, download, binary and file protection", asyn
   t.after(() => rm(dir, { recursive: true, force: true }));
   assert.equal((await run(["--help"])).code, 0);
   assert.equal((await run(["allowance"], { VECTALI_API_KEY: "" })).code, 1);
-  assert.equal((await run(["health"], env)).code, 0);
+  assert.equal(
+    (await run(["health"], { ...env, VECTALI_API_KEY: "" })).code,
+    0,
+  );
 
   const input = join(dir, "sticker.png"),
     svg = join(dir, "result.svg"),
@@ -89,10 +98,22 @@ test("CLI help, missing key, upload, download, binary and file protection", asyn
   assert.equal(JSON.parse(converted.stdout).conversionId, id);
   assert.equal(await readFile(svg, "utf8"), "<svg/>");
   assert.equal(converted.stderr.includes("test-only"), false);
-  assert.equal((await run(["download", id, "--format", "pdf", "-o", pdf], env)).code, 0);
-  assert.deepEqual(await readFile(pdf), Buffer.from([37, 80, 68, 70, 0, 128, 255]));
-  assert.equal((await run(["download", id, "--format", "pdf", "-o", pdf], env)).code, 1);
-  assert.deepEqual(await readFile(pdf), Buffer.from([37, 80, 68, 70, 0, 128, 255]));
+  assert.equal(
+    (await run(["download", id, "--format", "pdf", "-o", pdf], env)).code,
+    0,
+  );
+  assert.deepEqual(
+    await readFile(pdf),
+    Buffer.from([37, 80, 68, 70, 0, 128, 255]),
+  );
+  assert.equal(
+    (await run(["download", id, "--format", "pdf", "-o", pdf], env)).code,
+    1,
+  );
+  assert.deepEqual(
+    await readFile(pdf),
+    Buffer.from([37, 80, 68, 70, 0, 128, 255]),
+  );
 
   const repeated = await run(
     ["convert", input, "--idempotency-key", "request-cli-123", "-o", svg],
@@ -100,5 +121,22 @@ test("CLI help, missing key, upload, download, binary and file protection", asyn
   );
 
   assert.equal(repeated.code, 1);
-  assert.equal(calls, 3); // Existing output paths fail before spending another API credit.
+  const defaultOutput = await run(["convert", input], env);
+  assert.equal(defaultOutput.code, 0, defaultOutput.stderr);
+  assert.equal(await readFile(join(dir, "sticker.svg"), "utf8"), "<svg/>");
+  assert.equal((await run(["convert", input], env)).code, 1);
+  const stdout = await run(["convert", input, "-o", "-"], env);
+  assert.equal(stdout.code, 0, stdout.stderr);
+  assert.equal(stdout.stdout, "<svg/>");
+  assert.ok(stdout.stderr.includes('"conversionId"'));
+  assert.equal(
+    (
+      await run(
+        ["convert", input, "-o", join(dir, "missing", "result.svg")],
+        env,
+      )
+    ).code,
+    1,
+  );
+  assert.equal(calls, 5); // Existing output paths fail before spending another API credit.
 });

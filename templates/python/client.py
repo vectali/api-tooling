@@ -5,7 +5,8 @@ import uuid
 from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import Request, build_opener, HTTPRedirectHandler
-from ._contract import ROUTES, LIMITS, FORMATS, IDEMPOTENCY_PATTERN
+from ._contract import ROUTES, LIMITS, FORMATS, IDEMPOTENCY_PATTERN, PUBLIC_ROUTES
+from ._version import __version__
 
 class VectaliError(Exception):
     def __init__(self, status, details, headers):
@@ -21,8 +22,8 @@ class _NoRedirect(HTTPRedirectHandler):
 
 class Vectali:
     """Keep token in VECTALI_API_KEY; never use a server API key in browser code."""
-    def __init__(self, token, base_url="https://api.vectali.com", timeout=260):
-        if not isinstance(token, str) or not token or "\n" in token or "\r" in token:
+    def __init__(self, token=None, base_url="https://api.vectali.com", timeout=260):
+        if token is not None and (not isinstance(token, str) or "\n" in token or "\r" in token):
             raise ValueError("A Vectali API token is required")
         url = urlparse(base_url)
         local = url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1", "::1")
@@ -34,7 +35,13 @@ class Vectali:
         self._opener = build_opener(_NoRedirect())
 
     def _request(self, path, data=None, headers=None, binary=False):
-        req = Request(self._base + path, data=data, headers={**(headers or {}), "Authorization": "Bearer " + self._token})
+        request_headers = {k: v for k, v in (headers or {}).items() if k.lower() not in ("authorization", "user-agent")}
+        request_headers["User-Agent"] = "vectali-python/" + __version__
+        if path not in PUBLIC_ROUTES:
+            if not self._token:
+                raise ValueError("A Vectali API token is required")
+            request_headers["Authorization"] = "Bearer " + self._token
+        req = Request(self._base + path, data=data, headers=request_headers)
         try:
             with self._opener.open(req, timeout=self._timeout) as response:
                 body = response.read()
@@ -53,10 +60,12 @@ class Vectali:
     def get_allowance(self):
         return self._request(ROUTES["getAllowance"])
 
-    def convert_image(self, image, *, idempotency_key, filename="image.png", content_type="application/octet-stream"):
+    def convert_image(self, image, *, idempotency_key=None, filename="image.png", content_type="application/octet-stream"):
         """Convert bytes. Reuse the same key AND bytes after uncertain network failures. Never auto-retries."""
         if not isinstance(image, bytes) or not 0 < len(image) <= LIMITS["bytes"]:
             raise ValueError("Supply nonempty image bytes within the upload limit")
+        if idempotency_key is None:
+            idempotency_key = str(uuid.uuid4())
         if not isinstance(idempotency_key, str) or not re.fullmatch(IDEMPOTENCY_PATTERN, idempotency_key):
             raise ValueError("Supply an 8–128 character Idempotency-Key")
         if not isinstance(content_type, str) or any(c in content_type for c in '\r\n"'):

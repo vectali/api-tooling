@@ -25,7 +25,7 @@ The Python client is a Vectali template target using the standard library. Forge
 
 ## Development
 
-Node.js 26+, Python 3.10+, Rust 1.99.0, Java 21+ (generation/verification), Maven, Go 1.26.5, .NET 10.0.404, PHP 8.4/Composer, Ruby 4.0.10/Bundler 4.0.3 and Git are required for full verification. The generated Java client targets Java 11+ and Go targets 1.23+. Install the Rust toolchain before the Forge build.
+Node.js 20+ (generated packages compile with TypeScript 5.9+), Python 3.10+, Rust 1.99.0, Java 21+ (generation/verification), Maven, Go 1.26.5, .NET 8+, PHP 8.4/Composer, Ruby 4.0.10/Bundler 4.0.3 and Git are required for full verification. The generated Java client targets Java 11+ and Go targets 1.23+. Install the Rust toolchain before the Forge build.
 
 ```sh
 npm ci --ignore-scripts
@@ -88,7 +88,7 @@ The target registry is `targets.json`. Generation, tests, bundle publication, di
 | Python                  | standard-library template              | vectali-python            |
 | Go                      | pinned OpenAPI Generator               | vectali-go                |
 | Java                    | pinned OpenAPI Generator, native HTTP  | vectali-java              |
-| C# / .NET 10            | pinned OpenAPI Generator, generic host | vectali-dotnet            |
+| C# / .NET 8            | pinned OpenAPI Generator, generic host | vectali-dotnet            |
 | PHP                     | pinned OpenAPI Generator, Guzzle       | vectali-php               |
 | Ruby                    | pinned OpenAPI Generator, Faraday      | vectali-ruby              |
 | CLI / MCP               | shared Forge TypeScript client         | vectali-cli / vectali-mcp |

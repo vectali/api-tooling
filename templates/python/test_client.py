@@ -1,8 +1,9 @@
 import io
 import json
 import unittest
+import uuid
 from urllib.error import HTTPError
-from vectali import Vectali, VectaliError
+from vectali import Vectali, VectaliError, __version__
 
 class Reply(io.BytesIO):
     def __enter__(self): return self
@@ -17,6 +18,7 @@ class ClientTests(unittest.TestCase):
         calls = []
         def send(req, timeout):
             calls.append(req)
+            self.assertEqual(req.get_header("User-agent"), "vectali-python/" + __version__)
             self.assertEqual(req.get_header("Authorization"), "Bearer test-only")
             self.assertEqual(timeout, 260)
             if req.full_url.endswith("/vectorize"):
@@ -31,6 +33,39 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(result["allowance_used_this_call"], 1)
         self.assertEqual(client.get_vector(result["conversion_id"], "pdf"), b'%PDF\x00\x80\xff')
         self.assertEqual(len(calls), 2)
+    def test_public_health_and_authenticated_operations(self):
+        calls = []
+        def send(req, timeout):
+            calls.append(req)
+            self.assertIsNone(req.get_header("Authorization"))
+            self.assertEqual(req.get_header("User-agent"), "vectali-python/" + __version__)
+            return Reply(b'{"ok":true}')
+        for client in (Vectali(), Vectali("test-only")):
+            client._opener = FakeOpener(send)
+            self.assertEqual(client.health(), {"ok": True})
+        client = Vectali()
+        client._opener = FakeOpener(send)
+        with self.assertRaises(ValueError): client.get_allowance()
+        with self.assertRaises(ValueError): client.convert_image(b'x')
+        with self.assertRaises(ValueError): client.get_vector("123e4567-e89b-42d3-a456-426614174000")
+        self.assertEqual(len(calls), 2)
+
+    def test_optional_keys_generate_uuid4_and_explicit_keys_are_reused(self):
+        keys = []
+        def send(req, timeout):
+            keys.append(req.get_header("Idempotency-key"))
+            self.assertEqual(req.get_header("User-agent"), "vectali-python/" + __version__)
+            return Reply(b'{}')
+        client = Vectali("test-only")
+        client._opener = FakeOpener(send)
+        client.convert_image(b'x')
+        client.convert_image(b'x')
+        self.assertEqual(uuid.UUID(keys[0]).version, 4)
+        self.assertEqual(uuid.UUID(keys[1]).version, 4)
+        self.assertNotEqual(keys[0], keys[1])
+        client.convert_image(b'x', idempotency_key=keys[0])
+        self.assertEqual(keys[2], keys[0])
+
     def test_errors_do_not_retry_and_keep_diagnostics(self):
         count = 0
         def send(req, timeout):

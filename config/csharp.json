@@ -1,7 +1,7 @@
 {
   "library": "generichost",
   "packageName": "Vectali.Client",
-  "targetFramework": "net10.0",
+  "targetFramework": "net8.0",
   "nullableReferenceTypes": true,
   "disallowAdditionalPropertiesIfNotPresent": false,
   "packageGuid": "{5FB45689-8140-4A3F-83A4-70FC7836A114}",

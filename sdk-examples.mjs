@@ -24,7 +24,7 @@ Conversion result = api.convertImage(new File("logo.png"), "your-unique-request-
 File pdf = api.getVector(result.getConversionId(), "pdf");
 // Copy pdf to your destination and delete the temporary file.
 \`\`\``,
-  csharp: `Requires .NET 10. Build with \`dotnet build src/Vectali.Client/Vectali.Client.csproj\`, then add that project as a project reference. The client returns typed response objects; check the status before using a success model.
+  csharp: `Requires .NET 8+. Build with \`dotnet build src/Vectali.Client/Vectali.Client.csproj\`, then add that project as a project reference. The client returns typed response objects; check the status before using a success model.
 
 \`\`\`csharp
 var services = new ServiceCollection();

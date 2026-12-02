@@ -9,7 +9,12 @@ import type {
   Conversion,
   RequestOptions,
 } from "./generated/index.js";
-import { limits, formats, idempotencyPattern } from "./contract.js";
+import {
+  limits,
+  formats,
+  idempotencyPattern,
+  publicOperations,
+} from "./contract.js";
 
 export { ApiError };
 
@@ -19,14 +24,16 @@ export type { BillingSummary } from "./generated/models.js";
 
 export type VectorFormat = (typeof formats)[number];
 
-export interface VectaliOptions extends Omit<ClientOptions, "baseUrl"> {
+export interface VectaliOptions
+  extends Omit<ClientOptions, "baseUrl" | "token"> {
   baseUrl?: string;
+  token?: string;
 }
 
 export interface ConvertImageRequest {
   image: Blob;
   filename?: string;
-  idempotencyKey: string;
+  idempotencyKey?: string;
 }
 
 export interface DownloadRequest {
@@ -39,8 +46,11 @@ export interface VectorDownload {
   contentType: string;
 }
 
-export function createClient(options: VectaliOptions) {
-  if (!options.token || /[\r\n]/.test(options.token))
+export function createClient(options: VectaliOptions = {}) {
+  if (
+    options.token !== undefined &&
+    (typeof options.token !== "string" || /[\r\n]/.test(options.token))
+  )
     throw new Error("A Vectali API token is required.");
   const base = new URL(options.baseUrl ?? "https://api.vectali.com");
 
@@ -61,10 +71,24 @@ export function createClient(options: VectaliOptions) {
     );
   const transport = options.fetch ?? globalThis.fetch;
   // Refuse redirects so credentials and uploaded artwork stay on the configured origin.
-  const safeFetch: typeof fetch = (input, init) =>
-    transport(input, { ...init, redirect: "error" });
+  const safeFetch: typeof fetch = (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const headers = new Headers(init?.headers);
+    if (
+      publicOperations.some(
+        (op) =>
+          op.path === url.pathname && op.method === (init?.method ?? "GET"),
+      )
+    )
+      headers.delete("Authorization");
+    else if (!options.token)
+      throw new Error("A Vectali API token is required.");
+    return transport(input, { ...init, headers, redirect: "error" });
+  };
   const client = createGeneratedClient({
     ...options,
+    // Forge requires a token at construction; public requests strip this placeholder.
+    token: options.token || "public-operation",
     baseUrl: base.origin,
     fetch: safeFetch,
   });
@@ -84,7 +108,8 @@ export function createClient(options: VectaliOptions) {
           `Supply a nonempty image of at most ${limits.bytes} bytes.`,
         );
 
-      if (!new RegExp(idempotencyPattern).test(input.idempotencyKey))
+      const key = input.idempotencyKey ?? globalThis.crypto.randomUUID();
+      if (!new RegExp(idempotencyPattern).test(key))
         throw new Error(
           "Supply an 8–128 character Idempotency-Key and reuse it when retrying the same image.",
         );
@@ -93,7 +118,7 @@ export function createClient(options: VectaliOptions) {
 
       let response!: Response;
       const headers = new Headers(call?.headers);
-      headers.set("Idempotency-Key", input.idempotencyKey);
+      headers.set("Idempotency-Key", key);
       const decoded = await client.convertImage(
         { body },
         {

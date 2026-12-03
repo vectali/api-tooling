@@ -5,6 +5,5 @@
   "rust": "1.99.0",
   "targets": ["ts", "mcp"],
   "upstream_repository": "https://github.com/cloudflare/forge.git",
-  "upstream_revision": "8b5edc30de709c25e9cd5379ef08a93c57aacfa7",
-  "patch_pr": "https://github.com/cloudflare/forge/pull/184"
+  "upstream_revision": "8b5edc30de709c25e9cd5379ef08a93c57aacfa7"
 }

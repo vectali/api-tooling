@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
-import { access, open, readFile, unlink, writeFile } from "node:fs/promises";
+import {
+  access, open, readFile, realpath, unlink, writeFile,
+} from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
@@ -121,7 +123,10 @@ export async function main(args = process.argv.slice(2)) {
   console.log(`Saved ${values.output} (${result.bytes.length} bytes).`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+const entry = process.argv[1]
+  ? await realpath(process.argv[1]).catch(() => undefined)
+  : undefined;
+if (entry && import.meta.url === pathToFileURL(entry).href)
   main().catch((error) => {
     if (error instanceof ApiError)
       console.error(

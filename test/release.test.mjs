@@ -7,6 +7,7 @@ import {
   rm,
   mkdir,
   access,
+  stat,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -83,7 +84,10 @@ test("archives are reproducible, omit workflows and reject unsafe entries", asyn
   const script = resolve(import.meta.dirname, "../archive.py");
   try {
     await mkdir(join(dir, "source"));
-    await writeFile(join(dir, "source/file"), Buffer.from([0, 128, 255]));
+    await writeFile(join(dir, "source/file"), Buffer.from([0, 128, 255]), { mode: 0o755 });
+    await mkdir(join(dir, "source/src"));
+    for (const file of ["cli.ts", "server.ts"])
+      await writeFile(join(dir, "source/src", file), "#!/usr/bin/env node\n", { mode: 0o755 });
     await mkdir(join(dir, "source/.github/workflows"), { recursive: true });
     await writeFile(
       join(dir, "source/.github/workflows/receive.yml"),
@@ -114,6 +118,9 @@ test("archives are reproducible, omit workflows and reject unsafe entries", asyn
       await readFile(join(dir, "safe/file")),
       Buffer.from([0, 128, 255]),
     );
+    assert.equal((await stat(join(dir, "safe/file"))).mode & 0o111, 0);
+    for (const file of ["cli.ts", "server.ts"])
+      assert.equal((await stat(join(dir, "safe/src", file))).mode & 0o777, 0o755);
     for (const name of [".github", "target", "bin", "obj", "vendor", ".bundle"])
       await assert.rejects(access(join(dir, "safe", name)));
     for (const kind of ["traversal", "symlink", "git", "workflow"]) {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, readFile } from "node:fs/promises";
 import { delimiter, resolve } from "node:path";
 import { registry } from "./registry.mjs";
 import { javaBinary } from "./openapi-generator.mjs";
@@ -43,6 +44,17 @@ export async function testDistribution(target, cwd) {
     assert.equal(tsconfig.compilerOptions.target, "ES2022");
     await exec("npm", ["ci", "--ignore-scripts"]);
     await exec("npm", ["test"]);
+    if (manifest.bin) {
+      assert.equal(manifest.scripts.prepare, "npm run build");
+      for (const entry of Object.values(manifest.bin)) {
+        const binary = resolve(cwd, entry);
+        const source = resolve(cwd, entry.replace(/^dist\/(.+)\.js$/, "src/$1.ts"));
+        for (const file of [source, binary]) {
+          await access(file, constants.X_OK);
+          assert.match(await readFile(file, "utf8"), /^#!\/usr\/bin\/env node\r?\n/);
+        }
+      }
+    }
     return;
   }
   if (preset === "python") {

@@ -76,7 +76,7 @@ jobs:
           APP_ID: ${{ vars.API_RELEASE_APP_ID }}
           APP_KEY: ${{ secrets.API_RELEASE_APP_KEY }}
         run: |
-          test -n "$APP_ID" && test -n "$APP_KEY" || { echo 'Install the Vectali API Releases GitHub App and configure its ID/key for this repository.'; exit 1; }
+          test -n "$APP_ID" && test -n "$APP_KEY" || { echo 'Release publisher credentials are missing.'; exit 1; }
       - name: Resolve publisher repositories from target registry
         id: targets
         run: |

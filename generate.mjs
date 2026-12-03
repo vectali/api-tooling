@@ -204,7 +204,7 @@ await put("openapi", "openapi.json", await readFile(source, "utf8"));
 await put(
   "openapi",
   "REFERENCE.md",
-  `# Vectali API reference\n\nGenerated from the public oRPC contract. [Hosted documentation](https://vectali.com/docs/) · [API keys](https://app.vectali.com/api)\n\n${spec.info.description}\n\n${Object.values(
+  `# Vectali API reference\n\n[Hosted documentation](https://vectali.com/docs/) · [API keys](https://app.vectali.com/api)\n\n${spec.info.description}\n\n${Object.values(
     operations,
   )
     .map(
@@ -229,9 +229,7 @@ execFileSync(
   { stdio: "inherit" },
 );
 
-// Forge always includes Temporal helpers, although this contract uses no Temporal
-// models. Give those unused helpers module-local types so TS 5 / Node 20 builds
-// need neither ESNext declarations nor a runtime polyfill. Stop if that changes.
+// Ensure models remain compatible with Node 20 before typing unused date helpers.
 const generatedModels = await readFile(
   resolve(output, "typescript/src/generated/models.ts"),
   "utf8",
@@ -243,8 +241,7 @@ if (generatedModels.includes("Temporal."))
 const codecPath = resolve(output, "typescript/src/generated/_/codec.ts");
 await writeFile(
   codecPath,
-  "// Optional Forge date helpers; unused by this contract. No runtime polyfill required.\n" +
-    "declare const Temporal: { Instant: { from(value: string): unknown }; PlainDate: { from(value: string): unknown } };\n" +
+  "declare const Temporal: { Instant: { from(value: string): unknown }; PlainDate: { from(value: string): unknown } };\n" +
     (await readFile(codecPath, "utf8")),
 );
 
@@ -341,7 +338,8 @@ for (const dir of ["cli", "mcp"]) {
     files: ["dist", "LICENSE", "NOTICE", "provenance.json"],
     engines: { node: ">=20" },
     scripts: {
-      build: "tsc",
+      build: `tsc && node -e "require('node:fs').chmodSync('dist/${entry}.js', 0o755)"`,
+      prepare: "npm run build",
       test: "npm run build && node --test test/*.test.mjs",
     },
     devDependencies: { ...nodeDeps },

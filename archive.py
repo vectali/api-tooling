@@ -7,6 +7,7 @@ import sys
 
 mode, source, destination = sys.argv[1:]
 source, destination = pathlib.Path(source), pathlib.Path(destination)
+executables = {"src/cli.ts", "src/server.ts"}
 if mode == "pack":
     with destination.open("wb") as output:
         with gzip.GzipFile(fileobj=output, filename="", mode="wb", mtime=0) as zipped:
@@ -22,6 +23,8 @@ if mode == "pack":
                     data = path.read_bytes()
                     info = tarfile.TarInfo(relative.as_posix())
                     info.size, info.mode, info.mtime = len(data), 0o644, 0
+                    if info.name in executables and path.stat().st_mode & 0o100:
+                        info.mode = 0o755
                     archive.addfile(info, io.BytesIO(data))
 elif mode == "unpack":
     destination.mkdir(parents=True, exist_ok=True)
@@ -37,5 +40,7 @@ elif mode == "unpack":
             target = destination.joinpath(*path.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive.extractfile(entry).read())
+            if entry.name in executables and entry.mode & 0o100:
+                target.chmod(0o755)
 else:
     raise ValueError("Expected pack or unpack")

@@ -1,5 +1,7 @@
 const LINKS =
   "[Documentation](https://vectali.com/docs/) · [Code Examples](https://vectali.com/docs/code-examples/) · [API Keys](https://app.vectali.com/api) · [Pricing](https://vectali.com/pricing/#api)";
+const TOOL_LINKS =
+  "[Docs](https://vectali.com/docs/) · [API Keys](https://app.vectali.com/api) · [Pricing](https://vectali.com/pricing/#api)";
 
 const ASSETS = "https://raw.githubusercontent.com/vectali/.github/main/assets";
 export const logoBanner = `<a href="https://vectali.com">
@@ -176,50 +178,40 @@ Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali
     case "cli":
       return `# Vectali CLI
 
-Convert raster images to SVG, PDF, EPS, and DXF straight from your terminal or CI scripts. Requires Node.js 20+.
+Convert raster images to SVG and download SVG, PDF, EPS, or DXF from your terminal.
 
-${LINKS}
-
-## Install
-
-\`\`\`bash
-git clone --branch v${version} https://github.com/vectali/vectali-cli.git
-cd vectali-cli && npm install && npm run build
-\`\`\`
-
-> Every Vectali account includes **3 free hosted API trial conversions** so you can test immediately.
+${TOOL_LINKS}
 
 ## Quickstart
 
-\`\`\`bash
-export VECTALI_API_KEY="your_server_api_key"
+Use Node.js 20+ and set \`VECTALI_API_KEY\` in your environment to convert images or access your account.
 
-# Check remaining credits and free trial conversions
-node dist/cli.js allowance
-
-# Vectorize an image to SVG
-node dist/cli.js convert logo.png -o logo.svg
-
-# Download PDF, EPS, or DXF from a saved conversion ID (no extra credit)
-node dist/cli.js download CONVERSION_UUID --format pdf -o logo.pdf
+\`\`\`sh
+npx github:vectali/vectali-cli convert logo.png -o logo.svg
 \`\`\`
 
-## Commands & Behavior
+Once the package is published to npm, run it directly or install it globally as \`vectali\`.
+
+\`\`\`sh
+npx @vectali/cli convert logo.png -o logo.svg
+npm i -g @vectali/cli
+\`\`\`
+
+## Commands
 
 | Command | Description |
 | --- | --- |
-| \`health\` | Public API health check (no \`VECTALI_API_KEY\` required). |
-| \`allowance\` | Prints monthly plan, granted credits, and remaining free trial conversions. |
-| \`convert <file> [-o path] [--idempotency-key key]\` | Vectorizes an image. Defaults to \`<basename>.svg\`; pass \`-o -\` to write SVG to stdout and metadata to stderr. |
-| \`download <id> --format <svg\|pdf\|eps\|dxf> -o <path>\` | Downloads any vector format from an existing conversion without spending another credit. |
+| \`health\` | Calls public \`GET /health\` without an API key. |
+| \`allowance\` | Shows monthly allowance, granted credits, and remaining free trial conversions. |
+| \`convert <file> [-o path] [--idempotency-key key]\` | Saves SVG beside the input by default. Use \`-o -\` for SVG on stdout and metadata on stderr. |
+| \`download <id> --format <format> -o <path>\` | Downloads SVG, PDF, EPS, or DXF from a saved conversion without using a credit. |
 
-- Prints the \`Idempotency-Key\` before uploading so you can safely retry the exact same key and bytes after an interrupted upload.
-- Reserves output destinations before uploading and never overwrites existing files.
+## Limits and idempotency
 
-${LIMITS_TABLE}
----
+- Each account includes **3 free hosted API trial conversions**. Images can be up to **10 MiB** and **4 MP** (4,096 pixels per side).
+- The CLI prints the \`Idempotency-Key\` before uploading. After an interrupted upload, retry with \`--idempotency-key\` using that same key and the same image bytes.
 
-Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali/api-tooling) (\`v${version}\`).
+Licensed under [Apache-2.0](./LICENSE).
 `;
 
     case "mcp":
@@ -231,23 +223,25 @@ Local stdio Model Context Protocol (MCP) server for Vectali, authenticated with 
 
 ${LINKS} · [For Agents](https://vectali.com/agents/)
 
-## Install
+## Run with npx
 
-\`\`\`bash
-git clone --branch v${version} https://github.com/vectali/vectali-mcp.git
-cd vectali-mcp && npm install && npm run build
+\`\`\`sh
+npx github:vectali/vectali-mcp
 \`\`\`
 
-## Client Configuration
+Once the package is published to npm, use \`npx @vectali/mcp\`.
+
+## Client configuration
+
+The server requires \`VECTALI_API_KEY\` in its environment at startup. Set \`VECTALI_WORKSPACE_ROOTS\` to enable uploads from specific local directories.
 
 \`\`\`json
 {
   "mcpServers": {
     "vectali-local": {
-      "command": "node",
-      "args": ["/absolute/path/to/vectali-mcp/dist/server.js"],
+      "command": "npx",
+      "args": ["--yes", "github:vectali/vectali-mcp"],
       "env": {
-        "VECTALI_API_KEY": "SET_PRIVATELY_IN_YOUR_CLIENT",
         "VECTALI_WORKSPACE_ROOTS": "[\\"/absolute/path/to/your/workspace\\"]"
       }
     }

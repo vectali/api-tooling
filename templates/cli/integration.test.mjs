@@ -2,15 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const id = "123e4567-e89b-42d3-a456-426614174000";
 
-function run(args, env = {}) {
+function run(args, env = {}, entry = "dist/cli.js") {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["dist/cli.js", ...args], {
+    const child = spawn(process.execPath, [entry, ...args], {
       env: { ...process.env, VECTALI_API_KEY: "test-only", ...env },
     });
 
@@ -23,6 +23,16 @@ function run(args, env = {}) {
     child.on("close", (code) => resolve({ code, stdout, stderr }));
   });
 }
+
+test("the CLI prints help when invoked through its bin symlink", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "vectali-cli-bin-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const bin = join(dir, "vectali");
+  await symlink(resolve("dist/cli.js"), bin);
+  const help = await run(["--help"], { VECTALI_API_KEY: "" }, bin);
+  assert.equal(help.code, 0, help.stderr);
+  assert.match(help.stdout, /vectali convert/);
+});
 
 test("CLI help, missing key, upload, download, binary and file protection", async (t) => {
   let calls = 0;

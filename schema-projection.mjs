@@ -1,5 +1,4 @@
-// Project the contract's supported JSON Schema 2020-12 constraints to OAS 3.0
-// for generators whose OAS 3.1 support is experimental. Never alter the public asset.
+// Adapt supported schema constraints for OpenAPI 3.0 generators.
 export function projectSchema(source) {
   function visit(value) {
     if (Array.isArray(value)) return value.map(visit);

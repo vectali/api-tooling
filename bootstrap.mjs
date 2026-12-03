@@ -99,7 +99,7 @@ jobs:
   publish:
     uses: vectali/api-tooling/.github/workflows/publish-package.yml@${revision}
     with:
-      tag: ${{ inputs.tag }}
+      tag: \${{ inputs.tag }}
       target: ${target}
       pipeline_revision: ${revision}
     secrets: inherit

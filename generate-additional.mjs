@@ -10,6 +10,7 @@ import {
 import { resolve } from "node:path";
 import { registry } from "./registry.mjs";
 import { renderReadme } from "./readmes.mjs";
+import { updatePackageMetadata } from "./package-metadata.mjs";
 import { projectSchema } from "./schema-projection.mjs";
 import { runOpenApiGenerator } from "./openapi-generator.mjs";
 
@@ -130,7 +131,6 @@ export async function generateAdditional({ source, output, version, license }) {
       await writeFile(
         gemspec,
         (await readFile(gemspec, "utf8"))
-          .replace('https://openapi-generator.tech"', 'https://vectali.com"')
           .replace(/  s.add_development_dependency.*\n/g, "")
           .replace(
             /  s.files.*\n/,
@@ -142,12 +142,11 @@ export async function generateAdditional({ source, output, version, license }) {
     if (name === "php") {
       const file = resolve(directory, "composer.json"),
         composer = JSON.parse(await readFile(file));
-      composer.license = "Apache-2.0";
-      composer.homepage = "https://vectali.com";
       composer.authors = [{ name: "Vectali", homepage: "https://vectali.com" }];
       delete composer["require-dev"];
       await writeFile(file, JSON.stringify(composer, null, 2) + "\n");
     }
+    await updatePackageMetadata(name, directory, version);
     await mkdir(resolve(directory, "verification"), { recursive: true });
     await writeFile(resolve(directory, "README.md"), renderReadme(name, version));
   }

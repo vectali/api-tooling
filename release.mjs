@@ -228,7 +228,7 @@ async function publish() {
       ...Object.values(manifest.assets).map((entry) => join(dir, entry.name)),
     ],
     "release-manifest.json",
-    `Generated and tested from vectali/openapi@api-v${source.version}.\n\nContract SHA-256: ${source.schema_sha256}\nGenerator commit: ${revision()}\n\nEach bundle is verified and tested again in its receiving repository. npm and PyPI publication remain separate.`,
+    `Generated and tested from vectali/openapi@api-v${source.version}.\n\nContract SHA-256: ${source.schema_sha256}\nGenerator commit: ${revision()}\n\nEach receiving repository verifies and tests its bundle before releasing and publishing to its configured registry.`,
   );
 }
 
@@ -358,6 +358,10 @@ async function receive(tag, target, expectedRevision) {
     console.log(
       `Published ${process.env.GITHUB_REPOSITORY}@v${manifest.version}`,
     );
+    if (process.env.GITHUB_OUTPUT)
+      await writeFile(process.env.GITHUB_OUTPUT, `tag=v${manifest.version}\n`, {
+        flag: "a",
+      });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

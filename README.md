@@ -9,6 +9,7 @@ flowchart LR
   C --> D[clients-v release with verified bundles]
   D -->|tooling.published| E[Ten distribution repositories]
   E --> F[Verify digest, test, commit and release]
+  F --> G[Publish package or warm registry]
 ```
 
 The contract release contains `openapi.json` and `contract-manifest.json`. Its manifest pins the contract hash, schema version, application source commit and this generator's commit. The generator verifies those inputs, builds the pinned Forge source, generates and tests all ten distributions, and publishes deterministic archives plus a release manifest. Receivers download only from this repository, verify the manifest and bundle hashes, test the distribution, and publish their own GitHub release. Receivers use this repository's reusable workflow at an exact commit.
@@ -66,7 +67,7 @@ node bootstrap.mjs --target typescript --directory /path/to/vectali-typescript
 git -C /path/to/vectali-typescript diff -- .github
 ```
 
-Review, commit and push that workflow diff. Repeat for every target in `targets.json` using each existing repository checkout. The helper validates the destination remote and pins both the reusable workflow and receiver code to the current 40-character commit. For OpenAPI it also installs the contract event forwarder. Existing test workflows remain in place. This initial installation or deliberate receiver-code upgrade is separate from SDK/spec publication; later data releases do not rewrite workflow pins.
+Review, commit and push that workflow diff. Repeat for every target in `targets.json` using each existing repository checkout. The helper validates the destination remote and pins `receive.yml` and `publish.yml` to the current 40-character commit. For OpenAPI it also installs the contract event forwarder. Existing test workflows remain in place. This initial installation or deliberate receiver-code upgrade is separate from SDK/spec publication; later data releases do not rewrite workflow pins.
 
 The first hosted `0.1.1` receiver test exposed a GitHub restriction on workflow-file updates by repository tokens. Those receivers failed before pushing. Version `0.1.2` separates workflow installation from release data; the old release assets remain unchanged.
 
@@ -76,7 +77,22 @@ The application publishes a contract only after its export matches the deployed 
 
 A new generator revision requires a new distribution version and a new contract manifest, even if the schema bytes stay the same. Releases are never overwritten by this pipeline. Corrections use another version. Re-run the `Release generated clients` workflow with the original contract tag to resume generation or delivery. Re-run a receiver with the published `clients-v` tag to repair that receiver. A same-version receipt mismatch requires investigation and a new release, not `--clobber` or a forced push.
 
-GitHub source releases are supported now. Package-registry publication requires separate registry access and is not claimed by these workflows. No real conversion credits are spent by the tests.
+The receive workflow passes the published GitHub release tag to the reusable package workflow. Retry registry publishing directly from the target repository's main branch:
+
+```sh
+gh workflow run publish.yml -R vectali/vectali-python --ref main -f tag=v0.3.1
+```
+
+The package workflow resolves the tag to its commit, then builds from that commit with the pinned registry metadata. OpenAPI stays on GitHub Releases. Go verifies that the public module proxy serves the tagged module. No real conversion credits are spent by the tests.
+
+| Registry | Repository configuration |
+| --- | --- |
+| npm | Set `NPM_TOKEN` for the first publish. To use Trusted Publishing, authorize GitHub owner `vectali`, the target repo, and both `publish.yml` and `receive.yml` with direct publish enabled. Set `NPM_TRUSTED_PUBLISHING=true` as a repository variable. |
+| PyPI | Set `PYPI_API_TOKEN` or configure GitHub Trusted Publishers for `vectali/vectali-python`, one each for `publish.yml` and `receive.yml`, with the environment field empty. The top-level upload jobs handle OIDC. |
+| RubyGems | Set `RUBYGEMS_API_KEY` with the Push rubygems scope. |
+| NuGet | Set `NUGET_API_KEY` with push access for `Vectali.Client`. |
+| Maven Central | Verify `com.vectali` in Central Portal. Set `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_TOKEN` to the Portal user-token pair, `MAVEN_GPG_KEY` to the armored signing key and `MAVEN_GPG_PASSPHRASE` if required. Publish the matching public key to a supported keyserver. |
+| Packagist | Submit `vectali/vectali-php` to Packagist. Enable the GitHub integration or set `PACKAGIST_USERNAME` and `PACKAGIST_TOKEN` to request updates from CI. |
 
 ## SDK language coverage
 
@@ -99,5 +115,3 @@ This matches the seven SDK languages listed by [Vectorizer.AI](https://vectorize
 The new generator adapter derives an ephemeral OAS 3.0 projection from the published OAS 3.1 contract because the generator's OAS 3.1 support mishandles const/nullable unions. Tests preserve routes, enum/const constraints, nullability, bounds, authentication and image limits. The original public OpenAPI asset remains byte-for-byte unchanged. Unsupported union forms stop generation for review. C# includes a small configuration extension for enum collection wire values, timeout and redirect defaults; HTTP operations remain generated.
 
 Each of the five new clients runs against a real local HTTP server: health, allowance, two multipart uploads with identical bytes/key, idempotent result accounting, four byte-exact binary downloads, a revoked key, rate-limit status/headers, and a redirect trap. The server independently checks request count, multipart field/filename and bytes, key headers and no redirect leakage. The tests use fixture credits only. PHP, Ruby and .NET restores use reviewed locks; Go uses go.sum/read-only module mode; Maven dependency and plugin versions are pinned in its generated POM.
-
-GitHub source tags are released here. Publishing to npm, PyPI, Maven Central, NuGet, Packagist or RubyGems requires separate registry setup and is not claimed. The App's installation currently covers the original six repositories; adding the five new SDK repositories requires a separately approved scope update. Until the private key and scope are configured, an authorized operator can deliver verified release events using the existing CLI login.

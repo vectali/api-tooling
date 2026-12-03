@@ -15,6 +15,7 @@ import { registry } from "./registry.mjs";
 import { generatorLock } from "./openapi-generator.mjs";
 import { generateAdditional } from "./generate-additional.mjs";
 import { renderReadme } from "./readmes.mjs";
+import { npmMetadata, pythonMetadata } from "./package-metadata.mjs";
 
 const root = import.meta.dirname;
 const check = process.argv.includes("--check");
@@ -276,16 +277,11 @@ await put(
 await put("typescript", "tsconfig.json", tsConfig);
 
 await put("typescript", "package.json", {
-  name: "@vectali/sdk",
+  ...npmMetadata("typescript"),
   version: releaseVersion,
   type: "module",
-  license: "Apache-2.0",
   description:
     "Vectali API TypeScript client: convert artwork and download SVG/PDF/EPS/DXF.",
-  repository: {
-    type: "git",
-    url: "https://github.com/vectali/vectali-typescript.git",
-  },
   exports: "./dist/index.js",
   types: "./dist/index.d.ts",
   files: ["dist", "LICENSE", "NOTICE", "provenance.json"],
@@ -334,18 +330,13 @@ for (const dir of ["cli", "mcp"]) {
   );
 
   const manifest = {
-    name: dir === "cli" ? "@vectali/cli" : "@vectali/mcp",
+    ...npmMetadata(dir),
     version: releaseVersion,
     type: "module",
-    license: "Apache-2.0",
     description:
       dir === "cli"
         ? "Convert images and download vectors from your terminal."
         : "Local stdio MCP adapter for the Vectali API.",
-    repository: {
-      type: "git",
-      url: `https://github.com/vectali/vectali-${dir}.git`,
-    },
     bin: { [dir === "cli" ? "vectali" : "vectali-mcp"]: `dist/${entry}.js` },
     files: ["dist", "LICENSE", "NOTICE", "provenance.json"],
     engines: { node: ">=20" },
@@ -423,9 +414,7 @@ await cp(
 await put(
   "python",
   "pyproject.toml",
-  (
-    await readFile(resolve(root, "templates/python/pyproject.toml"), "utf8")
-  ).replace('"VERSION"', JSON.stringify(releaseVersion)),
+  await pythonMetadata(releaseVersion),
 );
 
 await put("python", "README.md", renderReadme("python", releaseVersion));

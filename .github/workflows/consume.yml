@@ -11,12 +11,21 @@ on:
       pipeline_revision:
         required: true
         type: string
+    outputs:
+      pypi_oidc:
+        description: The caller must upload the Python artifacts using Trusted Publishing
+        value: ${{ jobs.publish-package.outputs.pypi_oidc }}
 permissions:
   contents: write
+  id-token: write
 jobs:
   receive:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    outputs:
+      tag: ${{ steps.receive.outputs.tag }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -38,6 +47,7 @@ jobs:
         with:
           target: ${{ inputs.target }}
       - name: Verify digest, test distribution, update generated sources and publish
+        id: receive
         env:
           GH_TOKEN: ${{ github.token }}
           DISTRIBUTION_DIR: ${{ github.workspace }}/distribution
@@ -45,3 +55,15 @@ jobs:
           TARGET: ${{ inputs.target }}
           PIPELINE_REVISION: ${{ inputs.pipeline_revision }}
         run: node pipeline/release.mjs receive --tag "$RELEASE_TAG" --target "$TARGET" --revision "$PIPELINE_REVISION"
+  publish-package:
+    if: inputs.target != 'openapi'
+    needs: receive
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/publish-package.yml
+    with:
+      tag: ${{ needs.receive.outputs.tag }}
+      target: ${{ inputs.target }}
+      pipeline_revision: ${{ inputs.pipeline_revision }}
+    secrets: inherit

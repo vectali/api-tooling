@@ -1,6 +1,16 @@
 const LINKS =
   "[Documentation](https://vectali.com/docs/) · [Code Examples](https://vectali.com/docs/code-examples/) · [API Keys](https://app.vectali.com/api) · [Pricing](https://vectali.com/pricing/#api)";
 
+const ASSETS = "https://raw.githubusercontent.com/vectali/.github/main/assets";
+export const logoBanner = `<a href="https://vectali.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="${ASSETS}/vectali-logo-dark.svg#gh-dark-mode-only">
+    <source media="(prefers-color-scheme: light)" srcset="${ASSETS}/vectali-logo-light.svg#gh-light-mode-only">
+    <img alt="Vectali" width="240" src="${ASSETS}/vectali-logo-light.svg">
+  </picture>
+</a>
+`;
+
 const LIMITS_TABLE = `## Limits & Billing
 
 | Limit | Value |
@@ -18,6 +28,10 @@ const LIMITS_TABLE = `## Limits & Billing
 `;
 
 export function renderReadme(target, version) {
+  return `${logoBanner}\n${readmeBody(target, version)}`;
+}
+
+function readmeBody(target, version) {
   switch (target) {
     case "openapi":
       return `# Vectali OpenAPI Specification

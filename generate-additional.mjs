@@ -143,6 +143,7 @@ export async function generateAdditional({ source, output, version, license }) {
       const file = resolve(directory, "composer.json"),
         composer = JSON.parse(await readFile(file));
       composer.authors = [{ name: "Vectali", homepage: "https://vectali.com" }];
+      delete composer.version;
       delete composer["require-dev"];
       await writeFile(file, JSON.stringify(composer, null, 2) + "\n");
     }

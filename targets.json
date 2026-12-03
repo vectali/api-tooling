@@ -13,7 +13,7 @@
     },
     "python": {
       "repository": "vectali-python",
-      "generator": "template",
+      "generator": "forge",
       "test": "python"
     },
     "cli": {
@@ -28,27 +28,27 @@
     },
     "go": {
       "repository": "vectali-go",
-      "generator": "openapi-generator",
+      "generator": "forge",
       "test": "go"
     },
     "java": {
       "repository": "vectali-java",
-      "generator": "openapi-generator",
+      "generator": "forge",
       "test": "java"
     },
     "csharp": {
       "repository": "vectali-dotnet",
-      "generator": "openapi-generator",
+      "generator": "forge",
       "test": "csharp"
     },
     "php": {
       "repository": "vectali-php",
-      "generator": "openapi-generator",
+      "generator": "forge",
       "test": "php"
     },
     "ruby": {
       "repository": "vectali-ruby",
-      "generator": "openapi-generator",
+      "generator": "forge",
       "test": "ruby"
     }
   }

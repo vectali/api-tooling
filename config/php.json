@@ -1,6 +1,0 @@
-{
-  "invokerPackage": "Vectali",
-  "packageName": "vectali-php",
-  "composerPackageName": "vectali/sdk",
-  "disallowAdditionalPropertiesIfNotPresent": false
-}

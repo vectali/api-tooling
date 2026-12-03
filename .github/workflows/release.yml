@@ -48,7 +48,6 @@ jobs:
       - run: node --test test/*.test.mjs
       - run: rustup toolchain install 1.99.0 --profile minimal
       - run: node install-forge.mjs
-      - run: node openapi-generator.mjs
       - name: Verify contract against checked-out generator
         env:
           GH_TOKEN: ${{ github.token }}

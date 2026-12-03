@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { registry } from "./registry.mjs";
-import { generatorLock } from "./openapi-generator.mjs";
 import { generateAdditional } from "./generate-additional.mjs";
 import { renderReadme } from "./readmes.mjs";
 import { npmMetadata, pythonMetadata } from "./package-metadata.mjs";
@@ -23,7 +22,7 @@ const option = (name, fallback) =>
   process.argv.includes(name)
     ? process.argv[process.argv.indexOf(name) + 1]
     : fallback;
-const releaseVersion = option("--version", "0.2.0");
+const releaseVersion = option("--version", "0.4.0");
 if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(releaseVersion))
   throw new Error("Expected a release version");
 const sourceManifest = option("--manifest", undefined);
@@ -57,7 +56,7 @@ execFileSync("git", ["diff", "--quiet", "HEAD", "--"], { cwd: forgeSource });
 
 const version = execFileSync(forge, ["--version"], { encoding: "utf8" }).trim();
 
-if (!version.includes(lock.version))
+if (version !== `forge ${lock.version}`)
   throw new Error(`Forge version mismatch: expected ${lock.version}`);
 
 const source = resolve(
@@ -125,20 +124,11 @@ const provenance = {
   license_sha256: hash(await readFile(resolve(root, "LICENSE"))),
   schema_sha256: hash(await readFile(source)),
   forge: lock,
-  openapi_generator: generatorLock,
   registry_sha256: hash(await readFile(resolve(root, "targets.json"))),
-  configurations: Object.fromEntries(
-    await Promise.all(
-      (await files(resolve(root, "config"))).map(async (file) => [
-        relative(root, file),
-        hash(await readFile(file)),
-      ]),
-    ),
-  ),
   examples_sha256: hash(await readFile(resolve(root, "sdk-examples.mjs"))),
   readmes_sha256: hash(await readFile(resolve(root, "readmes.mjs"))),
-  schema_projection_sha256: hash(
-    await readFile(resolve(root, "schema-projection.mjs")),
+  package_metadata_sha256: hash(
+    await readFile(resolve(root, "package-metadata.mjs")),
   ),
   additional_generator_sha256: hash(
     await readFile(resolve(root, "generate-additional.mjs")),
@@ -186,16 +176,19 @@ async function put(dir, path, body) {
 }
 
 /* oxlint-enable anti-slop/no-runtime-typeof */
-for (const dir of dirs.filter(
-  (name) => registry[name].generator !== "openapi-generator",
-)) {
+const notice = `Includes generated Cloudflare Forge runtime. Copyright Cloudflare, Inc.
+Licensed under Apache-2.0. Source: ${lock.repository}, revision ${lock.revision}.
+Vectali wrappers and templates: Copyright 2026 Vectali, Apache-2.0.
+`;
+
+for (const dir of dirs) {
   await mkdir(resolve(output, dir), { recursive: true });
   await put(dir, "LICENSE", license);
-  await put(dir, "provenance.json", provenance);
+  if (registry[dir].generator === "forge") await put(dir, "NOTICE", notice);
   await put(
     dir,
     ".gitignore",
-    "node_modules/\ndist/\n__pycache__/\n*.egg-info/\n.venv/\n",
+    "node_modules/\ndist/\n__pycache__/\n*.egg-info/\n.venv/\n/vendor/\n/target/\n**/bin/\n**/obj/\n/*.gem\n",
   );
 }
 
@@ -216,18 +209,16 @@ await put(
 
 await put("openapi", "README.md", renderReadme("openapi", releaseVersion));
 
-execFileSync(
-  forge,
-  [
-    "generate",
-    source,
-    "--target",
-    "ts",
-    "--out",
-    resolve(output, "typescript/src/generated"),
-  ],
-  { stdio: "inherit" },
-);
+function generate(target, directory, ...options) {
+  if (!lock.targets.includes(target)) throw new Error(`Forge target not pinned: ${target}`);
+  execFileSync(
+    forge,
+    ["generate", "--input", source, "--target", target, "--out", resolve(output, directory), ...options],
+    { stdio: "inherit" },
+  );
+}
+
+generate("ts", "typescript/src/generated");
 
 // Ensure models remain compatible with Node 20 before typing unused date helpers.
 const generatedModels = await readFile(
@@ -253,7 +244,6 @@ await cp(
 const publicOperations = Object.values(operations)
   .filter((op) => (op.security ?? spec.security ?? []).length === 0)
   .map((op) => ({ path: op.path, method: op.method.toUpperCase() }));
-const publicRoutes = publicOperations.map((op) => op.path);
 
 const routes = Object.fromEntries(
   Object.entries(operations).map(([id, op]) => [id, op.path]),
@@ -302,23 +292,12 @@ await cp(
   );
 });
 
-await put(
-  "typescript",
-  "NOTICE",
-  `Includes generated Cloudflare Forge runtime. Copyright Cloudflare, Inc.\nLicensed under Apache-2.0. Source: ${lock.repository}, revision ${lock.revision}.\nVectali wrappers and templates: Copyright 2026 Vectali, Apache-2.0.\n`,
-);
-
 await put("typescript", "README.md", renderReadme("typescript", releaseVersion));
 
 for (const dir of ["cli", "mcp"]) {
   await cp(resolve(output, "typescript/src"), resolve(output, dir, "src/sdk"), {
     recursive: true,
   });
-  await put(
-    dir,
-    "NOTICE",
-    await readFile(resolve(output, "typescript/NOTICE"), "utf8"),
-  );
   await put(dir, "tsconfig.json", tsConfig);
   const entry = dir === "cli" ? "cli" : "server";
   await cp(
@@ -346,10 +325,6 @@ for (const dir of ["cli", "mcp"]) {
   };
 
   if (dir === "mcp") {
-    manifest.dependencies = {
-      "@modelcontextprotocol/server": "2.4.0",
-      zod: "4.6.7",
-    };
     manifest.devDependencies["@modelcontextprotocol/sdk"] = "1.32.1";
     manifest.devDependencies.ajv = "8.20.0";
   }
@@ -357,27 +332,54 @@ for (const dir of ["cli", "mcp"]) {
   await put(dir, "package.json", manifest);
 }
 
-execFileSync(
-  forge,
-  [
-    "generate",
-    source,
-    "--target",
-    "mcp",
-    "--out",
-    resolve(output, "mcp/src/generated"),
-  ],
-  { stdio: "inherit" },
-);
+for (const filename of ["input.ts", "stdio.ts"])
+  await cp(resolve(root, "templates/mcp", filename), resolve(output, "mcp/src", filename));
+
+generate("mcp", "mcp/src/generated");
+
+// The catalog uses Forge schemas and metadata. The local adapter handles stdio
+// and calls its Forge TypeScript client, so the generic server registration is unused.
+const toolRuntime = resolve(output, "mcp/src/generated/_/tool.ts");
+const toolSource = await readFile(toolRuntime, "utf8");
+const registration = toolSource.indexOf("/** How {@link registerTools} calls the API.");
+if (registration < 0) throw new Error("Review Forge MCP catalog imports");
+await writeFile(toolRuntime, toolSource.slice(0, registration)
+  .replace(/import \{[\s\S]*?\} from '@modelcontextprotocol\/server';/, "export type JSONObject = Record<string, unknown>;")
+  .replace("Readonly<NonNullable<CallToolRequestParams['arguments']>>", "Readonly<JSONObject>")
+  .replace("export interface Tool extends Readonly<McpTool> {", `export interface Tool {
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly inputSchema: JSONObject;
+  readonly outputSchema?: JSONObject;
+  readonly annotations?: JSONObject;`));
+const outputSchemas = resolve(output, "mcp/src/generated/outputs.ts");
+await writeFile(outputSchemas, (await readFile(outputSchemas, "utf8"))
+  .replace("'@modelcontextprotocol/server'", '"./_/tool.js"')
+  .replace('"@modelcontextprotocol/server"', '"./_/tool.js"'));
+const catalog = resolve(output, "mcp/src/generated/index.ts");
+await writeFile(catalog, (await readFile(catalog, "utf8")).replace(
+  "export { operation, registerTools }",
+  "export { operation }",
+));
 
 await put("cli", "README.md", renderReadme("cli", releaseVersion));
 
 await put("mcp", "README.md", renderReadme("mcp", releaseVersion));
 
+// Forge 0.4.0 derives its Python distribution and package from the API title.
+const pythonOutput = await mkdtemp(join(tmpdir(), "vectali-python-"));
+try {
+  generate("python", pythonOutput);
+  await cp(resolve(pythonOutput, "src/vectali_api"), resolve(output, "python/vectali/_generated"), { recursive: true });
+} finally {
+  await rm(pythonOutput, { recursive: true, force: true });
+}
+
 await put(
   "python",
   "vectali/__init__.py",
-  "from ._version import __version__\nfrom .client import Vectali, VectaliError, Conversion, BillingSummary, VectorFormat\n__all__ = ['Vectali', 'VectaliError', 'Conversion', 'BillingSummary', 'VectorFormat']\n",
+  "from ._version import __version__\nfrom .client import Vectali, VectaliError, Conversion, BillingSummary, Health, VectorFormat\n__all__ = ['Vectali', 'VectaliError', 'Conversion', 'BillingSummary', 'Health', 'VectorFormat']\n",
 );
 
 await put(
@@ -399,7 +401,7 @@ await cp(
 await put(
   "python",
   "vectali/_contract.py",
-  `# Generated from OpenAPI. DO NOT EDIT.\nROUTES = ${JSON.stringify(routes)}\nLIMITS = ${JSON.stringify(spec["x-vectali-image-limits"])}\nFORMATS = ${JSON.stringify(formats)}\nIDEMPOTENCY_PATTERN = ${JSON.stringify(idempotencyPattern)}\nPUBLIC_ROUTES = ${JSON.stringify(publicRoutes)}\n`,
+  `# Generated from OpenAPI. DO NOT EDIT.\nLIMITS = ${JSON.stringify(spec["x-vectali-image-limits"])}\nFORMATS = ${JSON.stringify(formats)}\nIDEMPOTENCY_PATTERN = ${JSON.stringify(idempotencyPattern)}\n`,
 );
 
 await mkdir(resolve(output, "python/tests"), { recursive: true });
@@ -438,7 +440,7 @@ for (const dir of ["typescript", "cli", "mcp"]) {
   await put(dir, "package-lock.json", packageLock);
 }
 
-await generateAdditional({ source, output, version: releaseVersion, license });
+await generateAdditional({ generate, output, version: releaseVersion, maxImageBytes: spec["x-vectali-image-limits"].bytes });
 for (const dir of dirs)
   await put(dir, "provenance.json", {
     ...provenance,

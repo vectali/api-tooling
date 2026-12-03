@@ -48,24 +48,67 @@ export async function updatePackageMetadata(target, directory, version) {
   } else if (target === "csharp") {
     await edit("src/Vectali.Client/Vectali.Client.csproj", (source) => {
       if (source.includes("<PackageReadmeFile>")) return source;
-      return source.replace("    <RepositoryType>", `    <PackageReadmeFile>README.md</PackageReadmeFile>
+      return source.replace("  </PropertyGroup>", `    <Version>${version}</Version>
+    <Authors>Vectali</Authors>
+    <Description>${description}</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>${homepage}</PackageProjectUrl>
-    <RepositoryType>`).replace("</Project>", `  <ItemGroup>
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <PackageTags>${keywords.join(";")}</PackageTags>
+    <RepositoryUrl>${url}</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>`).replace("</Project>", `  <ItemGroup>
+    <None Include="../../README.md;../../NOTICE;../../provenance.json" Pack="true" PackagePath="/" />
   </ItemGroup>
-
 </Project>`);
     });
   } else if (target === "java") {
-    await edit("pom.xml", (source) => source
-      .replace(/<url>[^<]+<\/url>/, `<url>${homepage}</url>`)
-      .replace(/<description>[^<]+<\/description>/, `<description>${description}</description>`)
-      .replace(/<scm>[\s\S]*?<\/scm>/, `<scm>
+    const profiles = await readFile(new URL("./templates/java-central-profile.xml", import.meta.url), "utf8");
+    await edit("pom.xml", (source) => {
+      if (source.includes("<id>central-release</id>")) return source;
+      const metadata = `    <name>Vectali Java SDK</name>
+    <description>${description}</description>
+    <url>${homepage}</url>
+    <licenses>
+        <license>
+            <name>Apache-2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+        </license>
+    </licenses>
+    <developers>
+        <developer>
+            <name>Sacha Arbonel</name>
+            <email>sacha.arbonel@gmail.com</email>
+            <organization>Vectali</organization>
+            <organizationUrl>${homepage}</organizationUrl>
+        </developer>
+    </developers>
+    <scm>
         <connection>scm:git:${url}.git</connection>
         <developerConnection>scm:git:ssh://git@github.com/vectali/${targets[target]}.git</developerConnection>
         <url>${url}</url>
-    </scm>`)
-      .replace(/<email>[^<]+<\/email>/, "<email>support@vectali.com</email>"));
+        <tag>v${version}</tag>
+    </scm>
+`;
+      return source
+        .replace(/<version>[^<]+<\/version>/, `<version>${version}</version>`)
+        .replace("    <properties>", `${metadata}    <properties>`)
+        .replace("    <build>", `    <build>
+        <resources>
+            <resource>
+                <directory>${"$"}{project.basedir}</directory>
+                <targetPath>META-INF</targetPath>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>NOTICE</include>
+                    <include>provenance.json</include>
+                </includes>
+            </resource>
+        </resources>`)
+        .replace("</project>", `    <profiles>
+${profiles}    </profiles>
+</project>`);
+    });
   } else if (target === "php") {
     await editJson("composer.json", (value) => ({
       ...value,
@@ -73,18 +116,34 @@ export async function updatePackageMetadata(target, directory, version) {
       keywords: [...keywords, "sdk"],
       homepage,
       license: "Apache-2.0",
+      authors: [{ name: "Vectali", email: "support@vectali.com", homepage }],
       support: { issues: `${url}/issues`, source: url, docs: `${homepage}/docs/` },
     }));
   } else if (target === "ruby") {
-    await edit("vectali.gemspec", (source) => source
-      .replace(/s\.homepage\s*= .*/, `s.homepage    = "${homepage}"`)
-      .replace(/s\.description\s*= .*/, `s.description = "${description}"`)
-      .replace(/s\.metadata\s*= \{\}/, `s.metadata    = {
+    await edit("vectali.gemspec", () => `# frozen_string_literal: true
+
+require_relative "lib/vectali/version"
+
+Gem::Specification.new do |spec|
+  spec.name = "vectali"
+  spec.version = Vectali::VERSION
+  spec.summary = "Vectali SDK"
+  spec.description = "${description}"
+  spec.authors = ["Vectali"]
+  spec.email = ["sacha.arbonel@gmail.com"]
+  spec.license = "Apache-2.0"
+  spec.homepage = "${homepage}"
+  spec.required_ruby_version = ">= 3.1"
+  spec.files = Dir.glob("lib/**/*.rb", base: __dir__).sort + %w[LICENSE NOTICE README.md provenance.json]
+  spec.require_paths = ["lib"]
+  spec.metadata = {
     "homepage_uri" => "${homepage}",
     "source_code_uri" => "${url}",
     "documentation_uri" => "${homepage}/docs/",
     "bug_tracker_uri" => "${url}/issues",
     "allowed_push_host" => "https://rubygems.org"
-  }`));
+  }
+end
+`);
   }
 }

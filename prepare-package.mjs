@@ -12,16 +12,8 @@ const version = tagVersion(tag, "v");
 const provenance = JSON.parse(await readFile(resolve(directory, "provenance.json"), "utf8"));
 assert.equal(provenance.release_version, version, "Tag and bundle version differ");
 
-// Package earlier tags with the same metadata as newly generated sources.
+// Keep registry metadata consistent with the verified distribution.
 const readme = resolve(directory, "README.md");
 const body = await readFile(readme, "utf8");
 if (!body.startsWith(logoBanner)) await writeFile(readme, `${logoBanner}\n${body}`);
 await updatePackageMetadata(target, directory, version);
-
-if (target === "java") {
-  const pom = resolve(directory, "pom.xml");
-  const profiles = await readFile(new URL("./templates/java-central-profile.xml", import.meta.url), "utf8");
-  const source = await readFile(pom, "utf8");
-  assert.ok(source.includes("    </profiles>"), "Expected Maven profiles");
-  await writeFile(pom, source.replace("    </profiles>", `${profiles}    </profiles>`));
-}

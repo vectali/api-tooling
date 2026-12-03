@@ -5,9 +5,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
-	vectali "github.com/vectali/vectali-go"
 	"os"
+
+	vectali "github.com/vectali/vectali-go"
 )
 
 func check(ok bool) {
@@ -21,10 +21,10 @@ func client(token string) *vectali.Client {
 func main() {
 	c := client("test-valid")
 	ctx := context.Background()
-	_, e := c.Health(ctx)
-	check(e == nil)
+	health, e := c.Health(ctx)
+	check(e == nil && bool(health.Ok))
 	b, e := c.GetAllowance(ctx)
-	check(e == nil && b.ApiCredits.Available == 2)
+	check(e == nil && b.FreeAPIConversions.Remaining == 2)
 	id := ""
 	data, e := os.ReadFile(os.Getenv("VECTALI_TEST_IMAGE"))
 	check(e == nil)
@@ -34,13 +34,14 @@ func main() {
 	for i, image := range []any{os.Getenv("VECTALI_TEST_IMAGE"), data, stream} {
 		v, e := c.Convert(ctx, image, vectali.ConvertOptions{Filename: "sticker.png", IdempotencyKey: "fixture-idempotency-001"})
 		check(e == nil)
-		id = v.ConversionId
-		check(v.GetReusedResult() == (i > 0))
+		id = v.ConversionID
+		check(v.Svg != "" && v.Paths == 1)
+		check(v.ReusedResult != nil && *v.ReusedResult == (i > 0))
 		used := 0
 		if i == 0 {
 			used = 1
 		}
-		check(fmt.Sprint(v.GetAllowanceUsedThisCall()) == fmt.Sprint(used))
+		check(v.AllowanceUsedThisCall != nil && int(*v.AllowanceUsedThisCall) == used)
 	}
 
 	for _, format := range []string{"svg", "pdf", "eps", "dxf"} {

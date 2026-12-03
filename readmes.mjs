@@ -1,3 +1,5 @@
+import { examples } from "./sdk-examples.mjs";
+
 const LINKS =
   "[Documentation](https://vectali.com/docs/) · [Code Examples](https://vectali.com/docs/code-examples/) · [API Keys](https://app.vectali.com/api) · [Pricing](https://vectali.com/pricing/#api)";
 const TOOL_LINKS =
@@ -79,46 +81,34 @@ Apache-2.0 · Published via [vectali/api-tooling](https://github.com/vectali/api
     case "typescript":
       return `# Vectali TypeScript SDK
 
-Official Node.js & TypeScript client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires Node.js 20+ and TypeScript 5.9+.
+Official Node.js & TypeScript client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires Node.js 20+ and TypeScript 5.9+. The SDK has no external runtime dependencies.
 
 ${LINKS}
 
 ## Install
 
-Install from this GitHub release (\`v${version}\`):
-
 \`\`\`bash
-git clone --branch v${version} https://github.com/vectali/vectali-typescript.git
-cd vectali-typescript && npm install && npm run build
+npm install @vectali/sdk
 \`\`\`
 
 > Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
 
 ## Quickstart
 
-\`\`\`ts
-import { readFile, writeFile } from "node:fs/promises";
-import { Vectali } from "@vectali/sdk"; // or "./dist/index.js" when built from source
-
-const client = new Vectali({ apiKey: process.env.VECTALI_API_KEY! });
-const result = await client.convert(await readFile("logo.png"), { filename: "logo.png" });
-
-await writeFile("logo.svg", result.svg, "utf8");
-await writeFile("logo.pdf", (await client.download(result.conversionId, "pdf")).bytes);
-\`\`\`
+${examples.typescript}
 
 ## Key Methods
 
 | Method | Description |
 | --- | --- |
-| \`client.convert(input, options?)\` | Accepts \`File\`, \`Blob\`, \`Uint8Array\`, or \`ArrayBuffer\`. Options: \`filename\`, \`contentType\`, \`idempotencyKey\`, \`signal\`. |
+| \`client.convert(input, options?)\` | Accepts \`File\`, \`Blob\`, \`Uint8Array\`, or \`ArrayBuffer\`. Options: \`filename\`, \`contentType\`, and \`idempotencyKey\`. |
 | \`client.download(conversionId, format, options?)\` | Downloads \`"svg"\`, \`"pdf"\`, \`"eps"\`, or \`"dxf"\` as \`{ bytes: Uint8Array, contentType }\`. Free after conversion. |
 | \`client.getAllowance(options?)\` | Returns current monthly plan allowance, granted credits, and remaining free trial conversions. |
 | \`new Vectali().health(options?)\` | Public health check; sends no \`Authorization\` header. |
 
 - Constructor options: \`{ apiKey?, baseUrl?, timeoutMs? }\` (defaults to \`260_000\` ms).
 - Failed requests throw \`ApiError\` with \`status\`, \`details\`, and response headers (\`X-Vectali-Request-Id\`, \`Retry-After\`).
-- Results use camelCase (\`conversionId\`, \`allowanceUsedThisCall\`). Lower-level \`createClient\`, \`convertImage\`, and \`getVector\` remain exported for compatibility.
+- Results use camelCase (\`conversionId\`, \`allowanceUsedThisCall\`). Use \`createClient\` as a factory or call \`client.convertImage\` and \`client.getVector\` with request objects.
 
 ${LIMITS_TABLE}
 ---
@@ -135,35 +125,23 @@ ${LINKS}
 
 ## Install
 
-Install directly from this GitHub release (\`v${version}\`):
-
 \`\`\`bash
-pip install "git+https://github.com/vectali/vectali-python.git@v${version}"
+pip install vectali
 \`\`\`
 
 > Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
 
 ## Quickstart
 
-\`\`\`python
-import os
-from pathlib import Path
-from vectali import Vectali
-
-client = Vectali(os.environ["VECTALI_API_KEY"])
-result = client.convert_image(Path("logo.png"))
-
-Path("logo.svg").write_text(result["svg"], encoding="utf-8")
-Path("logo.pdf").write_bytes(client.get_vector(result["conversion_id"], vector_format="pdf"))
-\`\`\`
+${examples.python}
 
 ## Key Methods
 
 | Method | Description |
 | --- | --- |
-| \`client.convert_image(image, ...)\` | Accepts \`pathlib.Path\` (infers filename and MIME type), \`bytes\`, or a borrowed binary stream. Returns typed \`Conversion\` dict. |
+| \`client.convert_image(image, ...)\` | Accepts \`pathlib.Path\` (infers filename and MIME type), \`bytes\`, or a borrowed binary stream. Returns a frozen \`Conversion\` dataclass. |
 | \`client.get_vector(conversion_id, vector_format="pdf")\` | Downloads \`"svg"\`, \`"pdf"\`, \`"eps"\`, or \`"dxf"\` as raw \`bytes\`. Free after conversion. |
-| \`client.get_allowance()\` | Returns typed \`BillingSummary\` dict including monthly allowance, granted credits, and \`freeApiConversions\`. |
+| \`client.get_allowance()\` | Returns a frozen \`BillingSummary\` dataclass with monthly allowance, granted credits, and \`free_api_conversions\`. |
 | \`Vectali().health()\` | Public health check; works without an API key and sends no \`Authorization\` header. |
 
 - \`VectaliError\` exposes \`status\`, \`details\`, \`request_id\`, and \`retry_after\`.
@@ -178,7 +156,7 @@ Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali
     case "cli":
       return `# Vectali CLI
 
-Convert raster images to SVG and download SVG, PDF, EPS, or DXF from your terminal.
+Convert raster images to SVG and download SVG, PDF, EPS, or DXF from your terminal. The CLI has no external runtime dependencies.
 
 ${TOOL_LINKS}
 
@@ -217,9 +195,9 @@ Licensed under [Apache-2.0](./LICENSE).
     case "mcp":
       return `# Vectali Local MCP Server
 
-Local stdio Model Context Protocol (MCP) server for Vectali, authenticated with your server-side API key. Requires Node.js 20+.
+Local stdio Model Context Protocol (MCP) server for Vectali, authenticated with your server-side API key. Requires Node.js 20+ and has no external runtime dependencies.
 
-> **Using ChatGPT, Claude Desktop, or Cursor remotely?** Prefer the hosted OAuth MCP server at \`https://api.vectali.com/mcp\` (no local build or API key config required). Use this package when you need a local stdio MCP server or local workspace file uploads.
+> For remote MCP connections, use the hosted OAuth endpoint at \`https://api.vectali.com/mcp\`. Use the local package for stdio connections and workspace file uploads.
 
 ${LINKS} · [For Agents](https://vectali.com/agents/)
 
@@ -274,9 +252,9 @@ Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali
     case "go":
       return `# Vectali Go SDK
 
-Official Go client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires Go 1.23+.
+Official Go client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires Go 1.23+ and uses only the standard library.
 
-${LINKS} · [API Reference](./REFERENCE.md)
+${LINKS}
 
 ## Install
 
@@ -288,30 +266,12 @@ go get github.com/vectali/vectali-go@v${version}
 
 ## Quickstart
 
-\`\`\`go
-package main
-
-import (
-	"context"
-	"os"
-
-	vectali "github.com/vectali/vectali-go"
-)
-
-func convertLogo(ctx context.Context) ([]byte, error) {
-	client := vectali.NewClient(os.Getenv("VECTALI_API_KEY"))
-	result, err := client.Convert(ctx, "logo.png")
-	if err != nil {
-		return nil, err
-	}
-	return client.Download(ctx, result.ConversionId, "pdf")
-}
-\`\`\`
+${examples.go}
 
 ## Key Methods
 
 - \`client.Convert(ctx, input, opts...)\` accepts a file path, \`[]byte\`, or \`io.Reader\` (with optional \`ConvertOptions{Filename, IdempotencyKey}\`). Readers remain open.
-- \`client.Download(ctx, conversionID, format)\` returns raw \`[]byte\` in memory (\`"svg"\`, \`"pdf"\`, \`"eps"\`, \`"dxf"\`). Temporary files are never leaked to callers.
+- \`client.Download(ctx, conversionID, format)\` returns raw \`[]byte\` in memory (\`"svg"\`, \`"pdf"\`, \`"eps"\`, \`"dxf"\`). Uploads stream from the supplied reader.
 - \`client.GetAllowance(ctx)\` and \`client.Health(ctx)\` inspect account credits and public API health.
 - Configure \`vectali.WithBaseURL(...)\` and \`vectali.WithTimeout(...)\` on \`NewClient\`. Failures return \`ResponseError\` with the HTTP response preserved.
 
@@ -324,34 +284,27 @@ Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali
     case "java":
       return `# Vectali Java SDK
 
-Official Java client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires Java 11+ and Maven.
+Official Java client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires Java 11+ and uses only the standard library.
 
-${LINKS} · [API Reference](./REFERENCE.md)
+${LINKS}
 
 ## Install
 
-Build from this GitHub release (\`v${version}\`):
+Add the Maven Central artifact to your project.
 
-\`\`\`bash
-git clone --branch v${version} https://github.com/vectali/vectali-java.git
-cd vectali-java && mvn -Dmaven.test.skip=true package
+\`\`\`xml
+<dependency>
+    <groupId>com.vectali</groupId>
+    <artifactId>vectali-java</artifactId>
+    <version>${version}</version>
+</dependency>
 \`\`\`
 
 > Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
 
 ## Quickstart
 
-\`\`\`java
-import com.vectali.client.VectaliClient;
-import java.nio.file.Files;
-import java.nio.file.Path;
-
-var client = new VectaliClient(System.getenv("VECTALI_API_KEY"));
-var result = client.convert(Path.of("logo.png"));
-
-Files.writeString(Path.of("logo.svg"), result.getSvg());
-Files.write(Path.of("logo.pdf"), client.download(result.getConversionId(), "pdf"));
-\`\`\`
+${examples.java}
 
 ## Key Methods
 
@@ -369,39 +322,27 @@ Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali
     case "csharp":
       return `# Vectali C# / .NET SDK
 
-Official .NET client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires .NET 8+.
+Official .NET client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires .NET 8+ and has no external runtime dependencies.
 
-${LINKS} · [API Reference](./REFERENCE.md)
+${LINKS}
 
 ## Install
 
-Build from this GitHub release (\`v${version}\`) and reference \`src/Vectali.Client/Vectali.Client.csproj\`:
-
 \`\`\`bash
-git clone --branch v${version} https://github.com/vectali/vectali-dotnet.git
-cd vectali-dotnet && dotnet build src/Vectali.Client/Vectali.Client.csproj
+dotnet add package Vectali.Client --version ${version}
 \`\`\`
 
 > Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
 
 ## Quickstart
 
-\`\`\`csharp
-using Vectali.Client;
+${examples.csharp}
 
-using var client = new VectaliClient(Environment.GetEnvironmentVariable("VECTALI_API_KEY")!);
-var result = await client.ConvertAsync("logo.png");
-
-await File.WriteAllTextAsync("logo.svg", result.Svg);
-await File.WriteAllBytesAsync("logo.pdf", await client.DownloadAsync(result.ConversionId, "pdf"));
-\`\`\`
-
-## Key Methods & Dependency Injection
+## Key Methods
 
 - \`ConvertAsync(...)\` accepts a file path, \`byte[]\`, or \`Stream\` (borrowed streams remain open) with optional \`filename\`, \`contentType\`, and \`idempotencyKey\`.
 - \`DownloadAsync(conversionId, format)\` returns in-memory \`byte[]\` for \`"svg"\`, \`"pdf"\`, \`"eps"\`, or \`"dxf"\`.
 - \`GetAllowanceAsync()\` and \`HealthAsync()\` inspect credits and public API status.
-- For ASP.NET Core / DI, import \`Vectali.Client.Extensions\` and call \`services.AddVectali(apiKey)\` to register a container-managed \`VectaliClient\`.
 - Failures throw \`VectaliException\` with HTTP status, response headers, and response body.
 
 ${LIMITS_TABLE}
@@ -413,33 +354,21 @@ Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali
     case "php":
       return `# Vectali PHP SDK
 
-Official PHP client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires PHP 8.1+ (\`curl\`, \`json\`, \`mbstring\`).
+Official PHP client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires PHP 8.2+ with \`curl\` and \`json\`. No Composer runtime dependencies.
 
-${LINKS} · [API Reference](./REFERENCE.md)
+${LINKS}
 
 ## Install
 
-Install from this GitHub release (\`v${version}\`):
-
 \`\`\`bash
-git clone --branch v${version} https://github.com/vectali/vectali-php.git
-cd vectali-php && composer install --no-scripts --no-plugins
+composer require vectali/vectali
 \`\`\`
 
 > Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
 
 ## Quickstart
 
-\`\`\`php
-<?php
-require 'vendor/autoload.php';
-
-$client = new Vectali\\Client(getenv('VECTALI_API_KEY'));
-$result = $client->convert('logo.png');
-
-file_put_contents('logo.svg', $result->getSvg());
-file_put_contents('logo.pdf', $client->download($result->getConversionId(), 'pdf'));
-\`\`\`
+${examples.php}
 
 ## Key Methods
 
@@ -457,33 +386,21 @@ Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali
     case "ruby":
       return `# Vectali Ruby SDK
 
-Official Ruby client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires Ruby 3.2+ and Bundler 4.
+Official Ruby client for converting raster artwork to clean SVG, PDF, EPS, and DXF vectors. Requires Ruby 3.1+ and uses no external runtime gems.
 
-${LINKS} · [API Reference](./REFERENCE.md)
+${LINKS}
 
 ## Install
 
-Install from this GitHub release (\`v${version}\`):
-
 \`\`\`bash
-git clone --branch v${version} https://github.com/vectali/vectali-ruby.git
-cd vectali-ruby && bundle install
+gem install vectali
 \`\`\`
 
 > Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
 
 ## Quickstart
 
-\`\`\`ruby
-require 'pathname'
-require 'vectali'
-
-client = Vectali::Client.new(ENV.fetch('VECTALI_API_KEY'))
-result = client.convert(Pathname('logo.png'))
-
-File.write('logo.svg', result.svg)
-File.binwrite('logo.pdf', client.download(result.conversion_id, 'pdf'))
-\`\`\`
+${examples.ruby}
 
 ## Key Methods
 

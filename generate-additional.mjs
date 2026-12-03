@@ -1,155 +1,76 @@
-import {
-  readFile,
-  writeFile,
-  mkdir,
-  cp,
-  rm,
-  rename,
-  access,
-} from "node:fs/promises";
+import { cp, readFile, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { registry } from "./registry.mjs";
 import { renderReadme } from "./readmes.mjs";
 import { updatePackageMetadata } from "./package-metadata.mjs";
-import { projectSchema } from "./schema-projection.mjs";
-import { runOpenApiGenerator } from "./openapi-generator.mjs";
 
 const root = import.meta.dirname;
-export async function generateAdditional({ source, output, version, license }) {
-  const projection = resolve(output, ".codegen-openapi.json");
-  await writeFile(
-    projection,
-    JSON.stringify(projectSchema(JSON.parse(await readFile(source))), null, 2) +
-      "\n",
-  );
-  for (const [name, target] of Object.entries(registry)) {
-    if (target.generator !== "openapi-generator") continue;
-    const directory = resolve(output, name);
-    const config = JSON.parse(
-      await readFile(resolve(root, `config/${name}.json`)),
-    );
-    const options = {
-      ...config,
-      hideGenerationTimestamp: true,
-      packageVersion: version,
-      artifactVersion: version,
-      gemVersion: version,
-      licenseName: "Apache-2.0",
-      licenseUrl: "https://www.apache.org/licenses/LICENSE-2.0",
-      licenseId: "Apache-2.0",
-      developerName: "Vectali",
-      developerOrganization: "Vectali",
-      developerOrganizationUrl: "https://vectali.com",
-    };
-    const configFile = resolve(output, `.${name}-config.json`);
-    await writeFile(configFile, JSON.stringify(options));
-    await runOpenApiGenerator([
-      "generate",
-      "-i",
-      projection,
-      "-g",
-      name,
-      "-c",
-      configFile,
-      "-o",
-      directory,
-      "--git-user-id",
-      "vectali",
-      "--git-repo-id",
-      target.repository,
-      "--global-property",
-      "apiTests=false,modelTests=false",
-    ]);
-    await rm(configFile);
-    for (const file of [
-      ".github",
-      ".gitlab-ci.yml",
-      ".travis.yml",
-      ".openapi-generator",
-      "git_push.sh",
-      "gradle",
-      "gradlew",
-      "gradlew.bat",
-      "build.gradle",
-      "gradle.properties",
-      "settings.gradle",
-      "build.sbt",
-      "src/main/AndroidManifest.xml",
-    ])
-      await rm(resolve(directory, file), { recursive: true, force: true });
-    await rename(
-      resolve(directory, "README.md"),
-      resolve(directory, "REFERENCE.md"),
-    );
-    const reference = resolve(directory, "REFERENCE.md");
-    await writeFile(
-      reference,
-      "> Generated method reference. Registry installation examples are placeholders until separately published; use the source installation in README.md.\n\n" +
-        (await readFile(reference, "utf8")),
-    );
-    await writeFile(resolve(directory, "LICENSE"), license);
-    await writeFile(
-      resolve(directory, "NOTICE"),
-      "Generated with OpenAPI Generator, Copyright OpenAPI-Generator contributors, Apache-2.0.\nVectali configuration and integration tests: Copyright 2026 Vectali, Apache-2.0.\n",
-    );
-    await writeFile(
-      resolve(directory, ".gitignore"),
-      "node_modules/\ndist/\n__pycache__/\n*.egg-info/\n.venv/\nvendor/\n.bundle/\ntarget/\n**/bin/\n**/obj/\n",
-    );
-    const template = resolve(root, `templates/${name}`);
-    try {
-      await access(template);
-      await cp(template, directory, { recursive: true });
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (name === "csharp") {
-      await writeFile(
-        resolve(directory, "src/Vectali.Client/README.md"),
-        "# Vectali .NET client\n\nSee [installation and safe configuration](../../README.md) and [generated method reference](../../REFERENCE.md). Generated HTTP operations and models live in this directory.\n",
-      );
-    }
-    if (name === "ruby") {
-      const entry = resolve(directory, "lib/vectali.rb");
-      await writeFile(
-        entry,
-        (await readFile(entry, "utf8")) + "\nrequire 'vectali/client'\n",
-      );
-      const lockfile = resolve(directory, "Gemfile.lock");
-      await writeFile(
-        lockfile,
-        (await readFile(lockfile, "utf8")).replaceAll(
-          "vectali (0.2.0)",
-          `vectali (${version})`,
-        ),
-      );
-      await writeFile(
-        resolve(directory, "Gemfile"),
-        "source 'https://rubygems.org'\ngemspec\n",
-      );
-      const gemspec = resolve(directory, "vectali.gemspec");
-      await writeFile(
-        gemspec,
-        (await readFile(gemspec, "utf8"))
-          .replace(/  s.add_development_dependency.*\n/g, "")
-          .replace(
-            /  s.files.*\n/,
-            '  s.files = Dir.glob("{lib,docs}/**/*") + %w[LICENSE NOTICE README.md provenance.json]\n',
-          )
-          .replace(/  s.test_files.*\n/, ""),
-      );
-    }
-    if (name === "php") {
-      const file = resolve(directory, "composer.json"),
-        composer = JSON.parse(await readFile(file));
-      composer.authors = [{ name: "Vectali", homepage: "https://vectali.com" }];
-      delete composer.version;
-      delete composer["require-dev"];
-      await writeFile(file, JSON.stringify(composer, null, 2) + "\n");
-    }
-    await updatePackageMetadata(name, directory, version);
-    await mkdir(resolve(directory, "verification"), { recursive: true });
-    await writeFile(resolve(directory, "README.md"), renderReadme(name, version));
+
+export async function generateAdditional({ generate, output, version, maxImageBytes }) {
+  generate("go", "go/internal/forge", "--go-module", "github.com/vectali/vectali-go", "--go-package", "forge");
+  await rename(resolve(output, "go/internal/forge/go.mod"), resolve(output, "go/go.mod"));
+  await writeFile(resolve(output, "go/version.go"),
+    `// Code generated by the Vectali tooling. DO NOT EDIT.
+package vectali
+
+const version = "${version}"
+const maxImageBytes = ${maxImageBytes}
+`);
+
+  generate("java", "java", "--java-group", "com.vectali", "--java-artifact", "vectali-java", "--java-package", "com.vectali.client");
+  await writeFile(resolve(output, "java/src/main/java/com/vectali/client/Version.java"),
+    `package com.vectali.client;
+
+final class Version {
+    static final String SDK = "${version}";
+
+    private Version() {}
+}
+`);
+
+  generate("csharp", "csharp/src/Vectali.Client", "--csharp-namespace", "Vectali.Client", "--csharp-package", "Vectali.Client");
+  await writeFile(resolve(output, "csharp/src/Vectali.Client/Version.cs"),
+    `namespace Vectali.Client;
+
+internal static class Version
+{
+    internal const string Sdk = "${version}";
+}
+`);
+
+  generate("php", "php", "--php-namespace", "Vectali", "--php-package", "vectali/vectali");
+  await moveGeneratedClient("php/src/Client.php", "php/src/ForgeClient.php", "class Client", "class ForgeClient");
+  await writeFile(resolve(output, "php/src/Version.php"),
+    `<?php
+
+namespace Vectali;
+
+/** @internal */
+final class Version
+{
+    public const SDK = '${version}';
+}
+`);
+
+  generate("ruby", "ruby", "--ruby-module", "Vectali", "--ruby-gem", "vectali");
+  await moveGeneratedClient("ruby/lib/vectali/client.rb", "ruby/lib/vectali/forge_client.rb", "class Client", "class ForgeClient");
+  await writeFile(resolve(output, "ruby/lib/vectali/version.rb"), `module Vectali
+  VERSION = '${version}'.freeze
+end
+`);
+
+  for (const target of ["go", "java", "csharp", "php", "ruby"]) {
+    const directory = resolve(output, target);
+    await cp(resolve(root, "templates", target), directory, { recursive: true });
+    await writeFile(resolve(directory, "README.md"), renderReadme(target, version));
+    await updatePackageMetadata(target, directory, version);
   }
-  await rm(projection);
+
+  async function moveGeneratedClient(from, to, declaration, replacement) {
+    // Keep the generated models in their public namespace while reserving Client for the facade.
+    const source = resolve(output, from);
+    const code = await readFile(source, "utf8");
+    if (!code.includes(declaration)) throw new Error(`Forge client declaration changed in ${from}`);
+    await writeFile(source, code.replace(declaration, replacement));
+    await rename(source, resolve(output, to));
+  }
 }

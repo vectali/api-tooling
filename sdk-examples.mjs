@@ -1,55 +1,105 @@
 export const examples = {
-  go: `Install a tagged module: \`go get github.com/vectali/vectali-go@vVERSION\` (Go 1.23+). Import vectali, context and os. In a function returning ([]byte, error):
+  typescript: `\`\`\`ts
+import { readFile, writeFile } from "node:fs/promises";
+import { Vectali } from "@vectali/sdk";
 
-\`\`\`go
-client := vectali.NewClient(os.Getenv("VECTALI_API_KEY"))
-result, err := client.Convert(context.Background(), "logo.png")
-if err != nil { return nil, err }
-return client.Download(context.Background(), result.ConversionId, "pdf")
-\`\`\`
+const client = new Vectali({ apiKey: process.env.VECTALI_API_KEY! });
+const result = await client.convert(await readFile("logo.png"), { filename: "logo.png" });
 
-Convert accepts a path, []byte or io.Reader, with optional ConvertOptions{Filename, IdempotencyKey}. Readers stay open. Download and GetVector return []byte. ResponseError retains the HTTP response and wraps the transport error. WithBaseURL and WithTimeout are optional constructor settings.`,
-  java: `Build the checked-out tag with Java 11+ and Maven: \`mvn -Dmaven.test.skip=true package\`. Use the resulting JAR and Maven dependencies. Import com.vectali.client.VectaliClient, java.nio.file.Path and java.nio.file.Files.
+await writeFile("logo.svg", result.svg, "utf8");
+await writeFile("logo.pdf", (await client.download(result.conversionId, "pdf")).bytes);
+\`\`\``,
 
-\`\`\`java
-var client = new VectaliClient(System.getenv("VECTALI_API_KEY"));
-var result = client.convert(Path.of("logo.png"));
-byte[] pdf = client.download(result.getConversionId(), "pdf");
-Files.write(Path.of("logo.pdf"), pdf);
-\`\`\`
+  python: `\`\`\`python
+import os
+from pathlib import Path
+from vectali import Vectali
 
-Convert accepts Path, byte[] or InputStream. Streams stay open. Bytes/streams accept filename and idempotencyKey overloads; paths accept an optional key. Download and getVector return byte[]. Optional constructor arguments set the base URL and timeout. ApiException retains status and response headers.`,
-  csharp: `Requires .NET 8+. Build with \`dotnet build src/Vectali.Client/Vectali.Client.csproj\` and add a project reference.
+client = Vectali(os.environ["VECTALI_API_KEY"])
+result = client.convert_image(Path("logo.png"))
+allowance = client.get_allowance()
 
-\`\`\`csharp
+Path("logo.svg").write_text(result.svg, encoding="utf-8")
+Path("logo.pdf").write_bytes(client.get_vector(result.conversion_id, "pdf"))
+print(allowance.free_api_conversions.remaining)
+\`\`\``,
+
+  go: `\`\`\`go
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/vectali/vectali-go"
+)
+
+func main() {
+	ctx := context.Background()
+	client := vectali.NewClient(os.Getenv("VECTALI_API_KEY"))
+	result, err := client.Convert(ctx, "logo.png")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile("logo.svg", []byte(result.Svg), 0644); err != nil {
+		log.Fatal(err)
+	}
+	pdf, err := client.Download(ctx, result.ConversionID, "pdf")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile("logo.pdf", pdf, 0644); err != nil {
+		log.Fatal(err)
+	}
+}
+\`\`\``,
+
+  java: `\`\`\`java
+import com.vectali.client.VectaliClient;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+class Example {
+    public static void main(String[] args) throws Exception {
+        var client = new VectaliClient(System.getenv("VECTALI_API_KEY"));
+        var result = client.convert(Path.of("logo.png"));
+
+        Files.writeString(Path.of("logo.svg"), result.svg());
+        Files.write(Path.of("logo.pdf"), client.download(result.conversionId(), "pdf"));
+    }
+}
+\`\`\``,
+
+  csharp: `\`\`\`csharp
 using Vectali.Client;
+
 using var client = new VectaliClient(Environment.GetEnvironmentVariable("VECTALI_API_KEY")!);
 var result = await client.ConvertAsync("logo.png");
-byte[] pdf = await client.DownloadAsync(result.ConversionId, "pdf");
-await File.WriteAllBytesAsync("logo.pdf", pdf);
-\`\`\`
 
-ConvertAsync accepts paths, byte[] or Stream with optional filename, contentType and idempotencyKey. Borrowed streams stay open. DownloadAsync/GetVectorAsync return byte[]. Optional constructor arguments set baseUrl and timeout. VectaliException retains status, headers and the response body. For dependency injection, import Vectali.Client.Extensions and call services.AddVectali(apiKey), then resolve VectaliClient; the container disposes it.`,
-  php: `Requires PHP 8.1+ with curl, JSON and mbstring. Run \`composer install --no-scripts --no-plugins\` in the checked-out tag.
+await File.WriteAllTextAsync("logo.svg", result.Svg);
+await File.WriteAllBytesAsync("logo.pdf", await client.DownloadAsync(result.ConversionId, "pdf"));
+\`\`\``,
 
-\`\`\`php
+  php: `\`\`\`php
+<?php
 require 'vendor/autoload.php';
+
 $client = new Vectali\\Client(getenv('VECTALI_API_KEY'));
 $result = $client->convert('logo.png');
-$pdf = $client->download($result->getConversionId(), 'pdf');
-file_put_contents('logo.pdf', $pdf);
-\`\`\`
 
-Convert accepts a path, binary string, SplFileObject or stream resource; optional filename and idempotencyKey are named arguments. Streams stay open. Download/getVector return a binary string in memory. Optional constructor arguments set baseUrl and timeout. ApiException retains status, response headers and body.`,
-  ruby: `Requires Ruby 3.2+ and Bundler 4. Run \`bundle install\` in the checked-out tag and use \`bundle exec ruby\`.
+file_put_contents('logo.svg', $result->svg);
+file_put_contents('logo.pdf', $client->download($result->conversionId, 'pdf'));
+\`\`\``,
 
-\`\`\`ruby
+  ruby: `\`\`\`ruby
+require 'pathname'
 require 'vectali'
+
 client = Vectali::Client.new(ENV.fetch('VECTALI_API_KEY'))
 result = client.convert(Pathname('logo.png'))
-pdf = client.download(result.conversion_id, 'pdf')
-File.binwrite('logo.pdf', pdf)
-\`\`\`
 
-Convert accepts Pathname, a filesystem path string, binary String or IO, plus optional filename: and idempotency_key:. Streams stay open. Download/get_vector return a binary String. Optional base_url: and timeout: constructor arguments configure the transport. ApiError retains status and response headers.`,
+File.write('logo.svg', result.svg)
+File.binwrite('logo.pdf', client.download(result.conversion_id, 'pdf'))
+\`\`\``,
 };

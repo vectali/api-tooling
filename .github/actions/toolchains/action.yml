@@ -26,12 +26,11 @@ runs:
       if: inputs.target == 'all' || inputs.target == 'ruby'
       with:
         ruby-version: "4.0.10"
-        bundler: "4.0.3"
         bundler-cache: false
     - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
       if: inputs.target == 'all' || inputs.target == 'php'
       with:
         php-version: "8.4"
-        extensions: curl, mbstring
+        extensions: curl
         tools: composer
         coverage: none

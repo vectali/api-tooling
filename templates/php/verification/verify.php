@@ -2,17 +2,17 @@
 require __DIR__ . '/../vendor/autoload.php';
 function check($ok) { if (!$ok) throw new RuntimeException('SDK contract assertion failed'); }
 function client($token) { return new Vectali\Client($token, getenv('VECTALI_TEST_ORIGIN')); }
-$c=client('test-valid');check($c->health()->getOk());check($c->getAllowance()->getApiCredits()->getAvailable()===2);
+$c=client('test-valid');check($c->health()->ok);check($c->getAllowance()->freeApiConversions->remaining===2);
 $path=getenv('VECTALI_TEST_IMAGE');$image=file_get_contents($path);$stream=fopen($path,'rb');
 foreach([$path,$image,$stream] as $i=>$input) {
  $result=$c->convert($input,filename:'sticker.png',idempotencyKey:'fixture-idempotency-001');
- $id=$result->getConversionId();check($result->getReusedResult()===($i>0));check($result->getAllowanceUsedThisCall()===($i===0?1:0));
+ $id=$result->conversionId;check($result->svg !== "" && $result->paths === 1);check($result->reusedResult===($i>0));check($result->allowanceUsedThisCall->value()===($i===0?1:0));
 }
 check(is_resource($stream));fclose($stream);
 foreach(['svg','pdf','eps','dxf'] as $format) check($c->download($id,$format)===pack('C*',37,80,68,70,0,128,255));
 foreach(['test-revoked'=>401,'test-rate-limit'=>429,'test-redirect'=>302] as $token=>$status) {
  try{client($token)->getAllowance();throw new RuntimeException('Expected HTTP error');}
- catch(Vectali\ApiException $e){check($e->getCode()===$status);$headers=array_change_key_case($e->getResponseHeaders());check($headers['x-vectali-request-id'][0]==='fixture-request');if($status===429)check($headers['retry-after'][0]==='20');}
+ catch(Vectali\ApiException $e){check($e->getCode()===$status);$headers=array_change_key_case($e->headers);check($headers['x-vectali-request-id'][0]==='fixture-request');if($status===429)check($headers['retry-after'][0]==='20');}
 }
 try{client('test-revoked')->convert($image,filename:'sticker.png',idempotencyKey:'fixture-idempotency-001');throw new RuntimeException('Expected HTTP error');}catch(Vectali\ApiException $e){check($e->getCode()===401);}
 try{client('test-revoked')->download($id,'pdf');throw new RuntimeException('Expected HTTP error');}catch(Vectali\ApiException $e){check($e->getCode()===401);}

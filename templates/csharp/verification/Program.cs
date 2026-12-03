@@ -1,14 +1,10 @@
-using Microsoft.Extensions.DependencyInjection;
 using Vectali.Client;
-using Vectali.Client.Extensions;
 
 static void Check(bool ok) { if(!ok) throw new Exception("SDK contract assertion failed"); }
 static VectaliClient Client(string token) => new(token, Environment.GetEnvironmentVariable("VECTALI_TEST_ORIGIN")!);
-var services = new ServiceCollection();
-services.AddVectali("test-valid", Environment.GetEnvironmentVariable("VECTALI_TEST_ORIGIN")!);
-using var provider = services.BuildServiceProvider();
-var c = provider.GetRequiredService<VectaliClient>();
-Check((await c.HealthAsync()).Ok);Check((await c.GetAllowanceAsync()).ApiCredits.Available==2);
+using var c = Client("test-valid");
+Check((await c.HealthAsync()).Ok.Value);
+Check((await c.GetAllowanceAsync()).FreeApiConversions.Remaining == 2);
 Guid id=Guid.Empty;
 var path=Environment.GetEnvironmentVariable("VECTALI_TEST_IMAGE")!;
 var image=File.ReadAllBytes(path);
@@ -18,7 +14,9 @@ for(int i=0;i<3;i++) {
   i==1?await c.ConvertAsync(image,"sticker.png",idempotencyKey:"fixture-idempotency-001"):
   await c.ConvertAsync(stream,"sticker.png",idempotencyKey:"fixture-idempotency-001");
  Check(stream.CanRead);id=result.ConversionId;
- Check(result.ReusedResult==(i>0));Check((int)result.AllowanceUsedThisCall! ==(i==0?1:0));
+ Check(result.Svg.Length > 0 && result.Paths == 1);
+ Check(result.ReusedResult == (i > 0));
+ Check(result.AllowanceUsedThisCall?.Value == (i == 0 ? "1" : "0"));
 }
 foreach(var format in new[]{"svg","pdf","eps","dxf"})
  Check((await c.DownloadAsync(id,format)).SequenceEqual(new byte[]{37,80,68,70,0,128,255}));
@@ -26,8 +24,8 @@ foreach(var (token,status) in new[]{("test-revoked",401),("test-rate-limit",429)
  using var client=Client(token);
  try {await client.GetAllowanceAsync();throw new Exception("Expected HTTP error");}
  catch(VectaliException error) {
-  Check((int)error.StatusCode==status);Check(error.Headers.GetValues("X-Vectali-Request-Id").First()=="fixture-request");
-  if(status==429)Check(error.Headers.GetValues("Retry-After").First()=="20");
+  Check((int)error.StatusCode==status);Check(error.Headers["X-Vectali-Request-Id"].First()=="fixture-request");
+  if(status==429)Check(error.Headers["Retry-After"].First()=="20");
  }
 }
 using var revoked=Client("test-revoked");

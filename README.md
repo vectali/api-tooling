@@ -27,15 +27,17 @@ This repository provides the official generator and test harness for Vectali's O
 | Local MCP server | [vectali-mcp](https://github.com/vectali/vectali-mcp) | [Run with npx](https://github.com/vectali/vectali-mcp#run-with-npx) |
 | OpenAPI | [openapi](https://github.com/vectali/openapi) | [Download the spec](https://api.vectali.com/openapi.json) |
 
-## Local Development
+## Local development
 
-Use Node.js 26, Python 3.10+, Rust 1.99.0, and Java 21+. The full suite also uses Go, Maven, .NET, PHP with Composer, and Ruby with Bundler. See the [CI toolchains](.github/actions/toolchains/action.yml) for versions.
+The seven SDKs, CLI, and local MCP server are generated from OpenAPI 3.1 with the [pinned Cloudflare Forge fork](./forge.lock.json). The SDKs and local tools have no external runtime dependencies.
+
+Use Node.js 26 and Rust 1.99.0 for generation. The full test suite also uses Python 3.10+, Go, a JDK with Java 11 support, .NET 8+, PHP 8.2+ with Composer, and Ruby 3.1+. Maven is used for publishing Java packages. See the [CI toolchains](.github/actions/toolchains/action.yml) for the versions used in Actions.
 
 ```sh
 npm ci --ignore-scripts
-RUSTUP_TOOLCHAIN=1.99.0 node install-forge.mjs
-node openapi-generator.mjs
+node install-forge.mjs
 npm run generate
+npm run check
 npm test
 ```
 

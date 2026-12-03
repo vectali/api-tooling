@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
-import { access, readFile } from "node:fs/promises";
-import { delimiter, resolve } from "node:path";
+import { access, mkdir, readdir, readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { registry } from "./registry.mjs";
-import { javaBinary } from "./openapi-generator.mjs";
 import { withFixture } from "./verification-fixture.mjs";
 
 function run(program, args, cwd, env = {}) {
@@ -34,6 +33,7 @@ export async function testDistribution(target, cwd) {
     const lock = JSON.parse(await readFile(resolve(cwd, "package-lock.json")));
     const tsconfig = JSON.parse(await readFile(resolve(cwd, "tsconfig.json")));
     assert.equal(manifest.engines.node, ">=20");
+    assert.deepEqual(manifest.dependencies ?? {}, {});
     assert.match(manifest.devDependencies.typescript, /^5\./);
     assert.match(manifest.devDependencies["@types/node"], /^20\./);
     assert.deepEqual(
@@ -71,102 +71,41 @@ export async function testDistribution(target, cwd) {
       "./verification",
     ]);
   }
-  if (preset === "java")
-    await exec(process.env.MAVEN_BIN ?? "mvn", [
-      "-B",
-      "-ntp",
-      "-Dmaven.test.skip=true",
-      "compile",
-      "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath",
-      "-Dmdep.outputFile=target/classpath.txt",
-    ]);
-  if (preset === "csharp") {
-    const project = await readFile(
-      resolve(cwd, "src/Vectali.Client/Vectali.Client.csproj"),
-      "utf8",
-    );
-    const verification = await readFile(
-      resolve(cwd, "verification/Verify.csproj"),
-      "utf8",
-    );
-    assert.ok(project.includes("<TargetFramework>net8.0</TargetFramework>"));
-    assert.ok(
-      verification.includes("<TargetFramework>net8.0</TargetFramework>"),
-    );
-    for (const file of [
-      "src/Vectali.Client/packages.lock.json",
-      "verification/packages.lock.json",
-    ]) {
-      const lock = JSON.parse(await readFile(resolve(cwd, file)));
-      assert.deepEqual(Object.keys(lock.dependencies), ["net8.0"]);
-    }
-    await exec(process.env.DOTNET_BIN ?? "dotnet", [
-      "restore",
-      "verification/Verify.csproj",
-      "--locked-mode",
-    ]);
+  if (preset === "java") {
+    const source = resolve(cwd, "src/main/java");
+    const files = (await readdir(source, { recursive: true }))
+      .filter((name) => name.endsWith(".java"))
+      .sort()
+      .map((name) => resolve(source, name));
+    await mkdir(resolve(cwd, "target/classes"), { recursive: true });
+    await exec(process.env.JAVAC_BIN ?? "javac", ["--release", "11", "-d", "target/classes", ...files]);
   }
-  if (preset === "csharp")
-    await exec(process.env.DOTNET_BIN ?? "dotnet", [
-      "build",
-      "verification/Verify.csproj",
-      "--no-restore",
-    ]);
+  if (preset === "csharp") {
+    const project = await readFile(resolve(cwd, "src/Vectali.Client/Vectali.Client.csproj"), "utf8");
+    assert.ok(project.includes("<TargetFramework>net8.0</TargetFramework>"));
+    assert.ok(project.includes("<Nullable>enable</Nullable>"));
+    assert.doesNotMatch(project, /<PackageReference\b/);
+    await exec(process.env.DOTNET_BIN ?? "dotnet", ["build", "verification/Verify.csproj"]);
+  }
+  const { release_version: version } = JSON.parse(await readFile(resolve(cwd, "provenance.json")));
   if (preset === "php")
-    await exec("composer", [
-      "install",
-      "--no-interaction",
-      "--no-progress",
-      "--no-scripts",
-      "--no-plugins",
-    ]);
-  if (preset === "ruby")
-    await exec(process.env.BUNDLE_BIN ?? "bundle", ["install", "--quiet"], {
-      BUNDLE_PATH: resolve(cwd, "vendor/bundle"),
-      BUNDLE_FROZEN: "true",
-    });
-  await withFixture(async (env) => {
-    if (preset === "go") await exec(resolve(cwd, "bin/verify"), [], env);
-    if (preset === "java")
-      await exec(
-        javaBinary(),
-        [
-          "-Djava.io.tmpdir=" + env.VECTALI_TEST_TEMP,
-          "-cp",
-          resolve(cwd, "target/classes") +
-            delimiter +
-            (
-              await readFile(resolve(cwd, "target/classpath.txt"), "utf8")
-            ).trim(),
-          "verification/Verify.java",
-        ],
-        env,
-      );
-    if (preset === "csharp")
-      await exec(
-        process.env.DOTNET_BIN ?? "dotnet",
-        ["exec", "verification/bin/Debug/net8.0/Verify.dll"],
-        env,
-      );
-    if (preset === "php")
-      await exec(
-        "php",
-        [
-          "-d",
-          "sys_temp_dir=" + env.VECTALI_TEST_TEMP,
-          "verification/verify.php",
-        ],
-        env,
-      );
-    if (preset === "ruby")
-      await exec(
-        process.env.BUNDLE_BIN ?? "bundle",
-        ["exec", "ruby", "verification/verify.rb"],
-        {
-          ...env,
-          BUNDLE_PATH: resolve(cwd, "vendor/bundle"),
-          BUNDLE_FROZEN: "true",
-        },
-      );
-  });
+    await exec(
+      "composer",
+      ["dump-autoload", "--no-interaction", "--no-scripts", "--no-plugins", "--strict-psr", "--optimize"],
+      { COMPOSER_ROOT_VERSION: version },
+    );
+  if (preset === "ruby") {
+    await mkdir(resolve(cwd, "bin"), { recursive: true });
+    await exec("gem", ["build", "vectali.gemspec", "--output", "bin/vectali.gem"]);
+  }
+
+  const commands = {
+    go: [resolve(cwd, "bin/verify")],
+    java: [process.env.JAVA_BIN ?? "java", "-cp", "target/classes", "verification/Verify.java"],
+    csharp: [process.env.DOTNET_BIN ?? "dotnet", "exec", "verification/bin/Debug/net8.0/Verify.dll"],
+    php: ["php", "verification/verify.php"],
+    ruby: ["ruby", "-w", "-Ilib", "verification/verify.rb"],
+  };
+  const [command, ...args] = commands[preset];
+  await withFixture(`vectali-${preset === "csharp" ? "dotnet" : preset}/${version}`, (env) => exec(command, args, env));
 }

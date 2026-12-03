@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/vectali/forge.git",
-  "revision": "be2b6ec21b431b37c49f81782cb41f71f4bcc695",
-  "version": "0.3.0",
+  "revision": "843e54d20f94c905f5f9d3f8aabe643afd7d570e",
+  "version": "0.4.0",
   "rust": "1.99.0",
-  "targets": ["ts", "mcp"],
+  "targets": ["ts", "mcp", "go", "python", "csharp", "php", "ruby", "java"],
   "upstream_repository": "https://github.com/cloudflare/forge.git",
-  "upstream_revision": "8b5edc30de709c25e9cd5379ef08a93c57aacfa7"
+  "upstream_revision": "c2239b537f776976153ed7d4fd7214be00c504bd"
 }

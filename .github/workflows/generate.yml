@@ -18,7 +18,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: rustup toolchain install 1.99.0 --profile minimal
       - run: node install-forge.mjs
-      - run: node openapi-generator.mjs
       - run: node generate.mjs --out "$RUNNER_TEMP/generated"
       - run: node generate.mjs --check --out "$RUNNER_TEMP/generated"
       - run: npm test

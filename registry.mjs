@@ -14,9 +14,7 @@ export function validateRegistry(registry) {
     );
     repositories.add(target.repository);
     assert.ok(
-      ["contract", "forge", "template", "openapi-generator"].includes(
-        target.generator,
-      ),
+      target.generator === (name === "openapi" ? "contract" : "forge"),
     );
     assert.ok(
       [

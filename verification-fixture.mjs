@@ -35,7 +35,7 @@ const billing = {
   customerPortalAvailable: false,
 };
 
-export async function withFixture(execute) {
+export async function withFixture(userAgent, execute) {
   const temporary = await mkdtemp(join(tmpdir(), "vectali-sdk-"));
   const input = join(temporary, "sticker.png");
   const artifacts = join(temporary, "client-temp");
@@ -56,6 +56,7 @@ export async function withFixture(execute) {
       const key = `${req.method} ${req.url} ${req.headers.authorization ?? ""}`;
       counts.set(key, (counts.get(key) ?? 0) + 1);
       assert.equal(req.headers.cookie, undefined, "Client retained a cookie");
+      assert.equal(req.headers["user-agent"], userAgent);
       res.setHeader("Set-Cookie", "fixture=must-not-return; Path=/");
       res.setHeader("X-Vectali-Request-Id", "fixture-request");
       const json = (status, body) => {
@@ -116,7 +117,14 @@ export async function withFixture(execute) {
         req.url,
         new RegExp(`^/api/v1/files/${id}/(svg|pdf|eps|dxf)$`),
       );
-      res.writeHead(200, { "Content-Type": "application/octet-stream" });
+      const format = req.url.split("/").at(-1);
+      const mediaTypes = {
+        svg: "image/svg+xml",
+        pdf: "application/pdf",
+        eps: "application/postscript",
+        dxf: "image/vnd.dxf",
+      };
+      res.writeHead(200, { "Content-Type": mediaTypes[format] });
       res.end(binary);
     } catch (error) {
       errors.push(error);

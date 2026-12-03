@@ -230,7 +230,7 @@ jobs:
       - name: Build NuGet package
         if: inputs.target == 'csharp'
         working-directory: distribution
-        run: dotnet pack src/Vectali.Client/Vectali.Client.csproj -c Release -o packages -p:RestoreLockedMode=true
+        run: dotnet pack src/Vectali.Client/Vectali.Client.csproj -c Release -o packages
       - name: Publish to NuGet
         if: inputs.target == 'csharp'
         working-directory: distribution

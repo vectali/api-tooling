@@ -1,81 +1,107 @@
 package com.vectali.client;
 
-import com.vectali.client.api.DefaultApi;
-import com.vectali.client.model.*;
-import java.io.*;
-import java.net.URI;
-import java.net.http.*;
-import java.nio.file.*;
+import com.vectali.client.models.BillingSummary;
+import com.vectali.client.models.Conversion;
+import com.vectali.client.models.GetVectorFormat;
+import com.vectali.client.models.Health;
+import com.vectali.client.requests.ConvertImageRequest;
+import com.vectali.client.requests.GetVectorRequest;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.http.HttpClient;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 
-/** Safe defaults around the pinned transport. Streams supplied by callers stay open. */
+/** Safe defaults around the generated client. Streams supplied by callers stay open. */
 public final class VectaliClient {
-    private final DefaultApi api;
-    private final ThreadLocal<Path> downloadFile = new ThreadLocal<>();
-    public VectaliClient(String apiKey) { this(apiKey, "https://api.vectali.com"); }
-    public VectaliClient(String apiKey, String baseUrl) { this(apiKey, baseUrl, Duration.ofSeconds(260)); }
+    private final Client api;
+
+    public VectaliClient(String apiKey) {
+        this(apiKey, "https://api.vectali.com");
+    }
+
+    public VectaliClient(String apiKey, String baseUrl) {
+        this(apiKey, baseUrl, Duration.ofSeconds(260));
+    }
+
     public VectaliClient(String apiKey, String baseUrl, Duration timeout) {
-        URI origin = URI.create(baseUrl);
-        ApiClient transport = new ApiClient();
-        transport.setScheme(origin.getScheme()); transport.setHost(origin.getHost());
-        transport.setPort(origin.getPort()); transport.setBasePath("");
-        transport.setHttpClientBuilder(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(timeout));
-        transport.setReadTimeout(timeout);
-        transport.setRequestInterceptor(b -> {
-            if (!b.build().uri().getPath().equals("/health") && apiKey != null && !apiKey.isEmpty())
-                b.header("Authorization", "Bearer " + apiKey);
-        });
-        api = new DefaultApi(transport) {
-            // Own download files even if copying fails; never use server filenames as paths.
-            @Override public File downloadFileFromResponse(HttpResponse<InputStream> response, InputStream body) throws ApiException {
-                Path file = null;
-                try {
-                    file = Files.createTempFile("vectali-download-", ".bin");
-                    downloadFile.set(file);
-                    Files.copy(body, file, StandardCopyOption.REPLACE_EXISTING);
-                    return file.toFile();
-                } catch (IOException | RuntimeException e) {
-                    if (file != null) try { Files.deleteIfExists(file); } catch (IOException cleanup) { e.addSuppressed(cleanup); }
-                    throw new ApiException(e);
-                }
-            }
-        };
+        api = new Client(ClientOptions.builder()
+            .baseUrl(baseUrl)
+            .timeout(timeout)
+            .httpClient(HttpClient.newBuilder().connectTimeout(timeout).build())
+            .bearerToken(apiKey)
+            .defaultHeaders(Map.of("User-Agent", "vectali-java/" + Version.SDK))
+            .build());
     }
-    public Health200Response health() throws ApiException { return api.health(); }
-    public BillingSummary getAllowance() throws ApiException { return api.getAllowance(); }
-    public Conversion convert(Path image) throws ApiException { return convert(image, UUID.randomUUID().toString()); }
-    public Conversion convert(Path image, String idempotencyKey) throws ApiException { return api.convertImage(image.toFile(), idempotencyKey); }
-    public Conversion convert(byte[] image) throws ApiException, IOException { return convert(image, "image.png", UUID.randomUUID().toString()); }
-    public Conversion convert(byte[] image, String filename, String idempotencyKey) throws ApiException, IOException {
-        return convert(new ByteArrayInputStream(image), filename, idempotencyKey);
+
+    public Health health() throws IOException {
+        return send(api::health);
     }
-    public Conversion convert(InputStream image) throws ApiException, IOException { return convert(image, "image.png", UUID.randomUUID().toString()); }
-    public Conversion convert(InputStream image, String filename, String idempotencyKey) throws ApiException, IOException {
-        Path name = Path.of(filename).getFileName();
-        if (name == null || name.toString().isEmpty() || name.toString().equals(".") || name.toString().equals(".."))
-            throw new IllegalArgumentException("Invalid filename");
-        Path directory = Files.createTempDirectory("vectali-upload-");
-        Path file = directory.resolve(name);
-        try {
-            Files.copy(image, file, StandardCopyOption.REPLACE_EXISTING);
-            return convert(file, idempotencyKey);
-        } finally {
-            try { Files.deleteIfExists(file); } finally { Files.delete(directory); }
+
+    public BillingSummary getAllowance() throws IOException {
+        return send(api::getAllowance);
+    }
+
+    public Conversion convert(Path image) throws IOException {
+        return convert(image, null);
+    }
+
+    public Conversion convert(Path image, String idempotencyKey) throws IOException {
+        try (InputStream stream = Files.newInputStream(image)) {
+            return convert(stream, image.getFileName().toString(), idempotencyKey);
         }
     }
-    public byte[] download(UUID conversionId, String format) throws ApiException, IOException {
+
+    public Conversion convert(byte[] image) throws IOException {
+        return convert(image, "image.png", null);
+    }
+
+    public Conversion convert(byte[] image, String filename, String idempotencyKey) throws IOException {
+        var request = ConvertImageRequest.builder()
+            .image(FileUpload.ofBytes(image, filename, "application/octet-stream"))
+            .idempotencyKey(idempotencyKey == null ? UUID.randomUUID().toString() : idempotencyKey)
+            .build();
+        return send(() -> api.convertImage(request));
+    }
+
+    public Conversion convert(InputStream image) throws IOException {
+        return convert(image, "image.png", null);
+    }
+
+    public Conversion convert(InputStream image, String filename, String idempotencyKey) throws IOException {
+        return convert(image.readAllBytes(), filename, idempotencyKey);
+    }
+
+    public byte[] download(UUID conversionId, String format) throws IOException {
+        var request = GetVectorRequest.builder()
+            .conversionId(conversionId)
+            .format(GetVectorFormat.of(format))
+            .build();
+        return send(() -> api.getVector(request)).body();
+    }
+
+    public byte[] getVector(UUID conversionId, String format) throws IOException {
+        return download(conversionId, format);
+    }
+
+    public Conversion convertImage(Path image) throws IOException {
+        return convert(image);
+    }
+
+    private static <T> T send(Request<T> request) throws IOException {
         try {
-            File file = api.getVector(conversionId, format);
-            if (file == null) throw new IOException("Empty vector response");
-            return Files.readAllBytes(file.toPath());
-        } finally {
-            // Also covers exceptions raised by the generated response stream's close().
-            Path file = downloadFile.get();
-            downloadFile.remove();
-            if (file != null) Files.deleteIfExists(file);
+            return request.send();
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Vectali request interrupted", error);
         }
     }
-    public byte[] getVector(UUID conversionId, String format) throws ApiException, IOException { return download(conversionId, format); }
-    public Conversion convertImage(Path image) throws ApiException { return convert(image); }
+
+    @FunctionalInterface
+    private interface Request<T> {
+        T send() throws IOException, InterruptedException;
+    }
 }

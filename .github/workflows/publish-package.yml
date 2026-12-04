@@ -64,7 +64,7 @@ jobs:
           TARGET: ${{ inputs.target }}
           PYPI_TOKEN: ${{ secrets.PYPI_API_TOKEN != '' }}
           NPM_READY: ${{ secrets.NPM_TOKEN != '' || vars.NPM_TRUSTED_PUBLISHING == 'true' }}
-          RUBY_READY: ${{ secrets.RUBYGEMS_API_KEY != '' }}
+          RUBY_READY: ${{ secrets.RUBYGEMS_API_KEY != '' || vars.RUBYGEMS_TRUSTED_PUBLISHING == 'true' }}
           NUGET_READY: ${{ secrets.NUGET_API_KEY != '' }}
           MAVEN_READY: ${{ (secrets.MAVEN_USERNAME != '' || secrets.MAVEN_CENTRAL_USERNAME != '') && (secrets.MAVEN_PASSWORD != '' || secrets.MAVEN_CENTRAL_TOKEN != '') && (secrets.MAVEN_GPG_PRIVATE_KEY != '' || secrets.MAVEN_GPG_KEY != '') }}
           PACKAGIST_READY: ${{ secrets.PACKAGIST_USERNAME != '' && secrets.PACKAGIST_TOKEN != '' }}
@@ -74,7 +74,7 @@ jobs:
             openapi) repo=openapi; enabled=false; note='OpenAPI is distributed through GitHub Releases.' ;;
             python) repo=vectali-python; enabled=true ;;
             typescript|cli|mcp) repo="vectali-$TARGET"; enabled="$NPM_READY"; note='Set NPM_TOKEN or configure npm Trusted Publishing and set NPM_TRUSTED_PUBLISHING=true.' ;;
-            ruby) repo=vectali-ruby; enabled="$RUBY_READY"; note='Set RUBYGEMS_API_KEY to publish.' ;;
+            ruby) repo=vectali-ruby; enabled="$RUBY_READY"; note='Configure RubyGems Trusted Publishing and set RUBYGEMS_TRUSTED_PUBLISHING=true, or set RUBYGEMS_API_KEY.' ;;
             csharp) repo=vectali-dotnet; enabled="$NUGET_READY"; note='Set NUGET_API_KEY to publish.' ;;
             java) repo=vectali-java; enabled="$MAVEN_READY"; note='Set MAVEN_USERNAME, MAVEN_PASSWORD, MAVEN_GPG_PRIVATE_KEY, and MAVEN_GPG_PASSPHRASE to publish.' ;;
             php) repo=vectali-php; enabled="$PACKAGIST_READY"; note='Packagist updates via GitHub integration when installed. Set PACKAGIST_USERNAME and PACKAGIST_TOKEN for an explicit update.' ;;
@@ -152,7 +152,7 @@ jobs:
           skip-existing: true
 
   publish-package:
-    if: needs.plan.outputs.enabled == 'true' && inputs.target != 'python' && inputs.target != 'php' && inputs.target != 'go'
+    if: needs.plan.outputs.enabled == 'true' && inputs.target != 'python' && inputs.target != 'php' && inputs.target != 'go' && inputs.target != 'ruby'
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -213,26 +213,9 @@ jobs:
           echo 'Published to npm.'
 
       - uses: ./pipeline/.github/actions/toolchains
-        if: inputs.target == 'ruby' || inputs.target == 'csharp'
+        if: inputs.target == 'csharp'
         with:
           target: ${{ inputs.target }}
-      - name: Build Ruby gem
-        if: inputs.target == 'ruby'
-        working-directory: distribution
-        run: gem build vectali.gemspec --output vectali.gem
-      - name: Publish to RubyGems
-        if: inputs.target == 'ruby'
-        working-directory: distribution
-        env:
-          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
-          TAG: ${{ inputs.tag }}
-        run: |
-          status=$(curl --silent --show-error --retry 3 --max-time 30 --output /dev/null --write-out '%{http_code}' "https://rubygems.org/api/v2/rubygems/vectali/versions/${TAG#v}.json")
-          case "$status" in
-            200) echo '::notice::This version already exists on RubyGems.' ;;
-            404) gem push --host https://rubygems.org vectali.gem >/dev/null 2>&1 || { echo '::error::RubyGems upload failed.'; exit 1; } ;;
-            *) echo "::error::RubyGems version lookup returned HTTP $status."; exit 1 ;;
-          esac
       - name: Build NuGet package
         if: inputs.target == 'csharp'
         working-directory: distribution
@@ -297,6 +280,60 @@ jobs:
             echo '::error::Maven Central deployment failed. Check the sanitized errors above and the Central Portal Deployments tab.'
             exit 1
           fi
+
+  publish-ruby:
+    if: needs.plan.outputs.enabled == 'true' && inputs.target == 'ruby'
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: rubygems
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          path: distribution
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: vectali/api-tooling
+          ref: ${{ inputs.pipeline_revision }}
+          path: pipeline
+          persist-credentials: false
+      - uses: ./pipeline/.github/actions/toolchains
+        with:
+          target: ruby
+      - name: Check RubyGems for this version
+        id: rubygems
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          status=$(curl --silent --show-error --retry 3 --max-time 30 --output /dev/null --write-out '%{http_code}' "https://rubygems.org/api/v2/rubygems/vectali/versions/${TAG#v}.json")
+          case "$status" in
+            200) echo '::notice::This version already exists on RubyGems.' ;;
+            404) echo 'publish=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::RubyGems version lookup returned HTTP $status."; exit 1 ;;
+          esac
+      - name: Prepare and build Ruby gem
+        if: steps.rubygems.outputs.publish == 'true'
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          node pipeline/prepare-package.mjs ruby "$TAG" distribution
+          cd distribution
+          gem build vectali.gemspec --output vectali.gem
+      - name: Configure RubyGems credentials
+        if: steps.rubygems.outputs.publish == 'true'
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f
+        with:
+          api-token: ${{ secrets.RUBYGEMS_API_KEY }}
+          owner: ${{ vars.RUBYGEMS_OWNER_ID }}
+      - name: Publish to RubyGems
+        if: steps.rubygems.outputs.publish == 'true'
+        working-directory: distribution
+        run: gem push --host https://rubygems.org vectali.gem
 
   sync-registry:
     if: needs.plan.outputs.enabled == 'true' && (inputs.target == 'go' || inputs.target == 'php')

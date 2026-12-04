@@ -162,13 +162,7 @@ ${TOOL_LINKS}
 
 ## Quickstart
 
-Use Node.js 20+ and set \`VECTALI_API_KEY\` in your environment to convert images or access your account.
-
-\`\`\`sh
-npx github:vectali/vectali-cli convert logo.png -o logo.svg
-\`\`\`
-
-Once the package is published to npm, run it directly or install it globally as \`vectali\`.
+Use Node.js 20+ and set \`VECTALI_API_KEY\` in your environment to convert images or access your account. Run directly with \`npx\` or install globally:
 
 \`\`\`sh
 npx @vectali/cli convert logo.png -o logo.svg
@@ -204,10 +198,8 @@ ${LINKS} · [For Agents](https://vectali.com/agents/)
 ## Run with npx
 
 \`\`\`sh
-npx github:vectali/vectali-mcp
+npx -y @vectali/mcp
 \`\`\`
-
-Once the package is published to npm, use \`npx @vectali/mcp\`.
 
 ## Client configuration
 
@@ -218,7 +210,7 @@ The server requires \`VECTALI_API_KEY\` in its environment at startup. Set \`VEC
   "mcpServers": {
     "vectali-local": {
       "command": "npx",
-      "args": ["--yes", "github:vectali/vectali-mcp"],
+      "args": ["-y", "@vectali/mcp"],
       "env": {
         "VECTALI_WORKSPACE_ROOTS": "[\\"/absolute/path/to/your/workspace\\"]"
       }

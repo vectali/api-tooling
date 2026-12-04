@@ -278,8 +278,23 @@ jobs:
           MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY || secrets.MAVEN_GPG_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
         run: |
-          if ! mvn -B -ntp -Pcentral-release -Dmaven.test.skip=true deploy >/dev/null 2>&1; then
-            echo '::error::Maven Central deployment failed. Check signing configuration and the Central Portal Deployments tab.'
+          if ! mvn -B -ntp -Pcentral-release -Dmaven.test.skip=true deploy >"$RUNNER_TEMP/vectali-maven-release.log" 2>&1; then
+            python3 - "$RUNNER_TEMP/vectali-maven-release.log" <<'PY'
+          import os, re, sys
+          from pathlib import Path
+          message = Path(sys.argv[1]).read_text(errors="replace")
+          for name, value in os.environ.items():
+              if name.startswith("MAVEN_") and len(value) >= 8:
+                  message = message.replace(value, "[redacted]")
+                  for part in value.splitlines():
+                      if len(part) >= 8:
+                          message = message.replace(part, "[redacted]")
+          message = re.sub(r"https?://[^\s/@]+:[^\s/@]+@", "https://[redacted]@", message)
+          errors = [line for line in message.splitlines() if "[ERROR]" in line]
+          for line in errors[-20:]:
+              print(line)
+          PY
+            echo '::error::Maven Central deployment failed. Check the sanitized errors above and the Central Portal Deployments tab.'
             exit 1
           fi
 

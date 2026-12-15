@@ -18,14 +18,22 @@ module Vectali
     def get_allowance = @api.get_allowance
 
     # Accept a Pathname, filesystem path, binary String, or IO.
-    def convert(image, filename: nil, idempotency_key: nil)
+    def convert(image, filename: nil, idempotency_key: nil, remove_background: nil, enhance: nil, palette: nil, geometric_snap: nil, store: nil, remove_checkerboard: nil, geometry_snap: nil)
       if image.is_a?(Pathname) || (image.is_a?(String) && !image.include?("\0") && image.bytesize < 4096 && File.file?(image))
         filename ||= File.basename(image)
         image = File.binread(image)
       end
       filename ||= File.basename(image.path) if image.respond_to?(:path)
       upload = FileUpload.new(image, filename: filename || 'image.png')
-      @api.convert_image(image: upload, idempotency_key: idempotency_key || SecureRandom.uuid)
+      options = {
+        remove_background: remove_background, enhance: enhance, palette: palette,
+        geometric_snap: geometric_snap, geometry_snap: geometry_snap,
+        remove_checkerboard: remove_checkerboard&.to_s, store: store&.to_s
+      }.compact
+      @api.convert_image(
+        **options,
+        image: upload, idempotency_key: idempotency_key || SecureRandom.uuid
+      )
     end
     alias convert_image convert
 

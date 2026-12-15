@@ -21,7 +21,7 @@ runs:
     - uses: actions/setup-dotnet@84bc3a34519322cd6465f8cc051e51a2e457dff7
       if: inputs.target == 'all' || inputs.target == 'csharp'
       with:
-        dotnet-version: "10.0.404"
+        dotnet-version: "8.0.x"
     - uses: ruby/setup-ruby@4a4d86c625a3e1e36d6447d8960d15fab4fbedb6
       if: inputs.target == 'all' || inputs.target == 'ruby'
       with:

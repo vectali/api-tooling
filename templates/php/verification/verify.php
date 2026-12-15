@@ -5,7 +5,12 @@ function client($token) { return new Vectali\Client($token, getenv('VECTALI_TEST
 $c=client('test-valid');check($c->health()->ok);check($c->getAllowance()->freeApiConversions->remaining===2);
 $path=getenv('VECTALI_TEST_IMAGE');$image=file_get_contents($path);$stream=fopen($path,'rb');
 foreach([$path,$image,$stream] as $i=>$input) {
- $result=$c->convert($input,filename:'sticker.png',idempotencyKey:'fixture-idempotency-001');
+ $options=$i===0?[]:['enhance'=>'clean2x','palette'=>'#1A2B3C,#FF5500','store'=>$i===1,'removeCheckerboard'=>$i===2];
+ if($i===1) $options+=['removeBackground'=>'graphic','geometricSnap'=>'cad'];
+ if($i===2) $options+=['geometrySnap'=>'standard'];
+ $result=$c->convertImage($input,...$options,filename:'sticker.png',idempotencyKey:'fixture-idempotency-001');
+ check($result->backgroundPath->value()==='deterministic_solid' && $result->enhancePath->value()==='clean2x');
+ check($result->checkerboardDetected===false);check($i===2?$result->stored===false:$result->stored===null);
  $id=$result->conversionId;check($result->svg !== "" && $result->paths === 1);check($result->reusedResult===($i>0));check($result->allowanceUsedThisCall->value()===($i===0?1:0));
 }
 check(is_resource($stream));fclose($stream);

@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 import {
-  access, open, readFile, realpath, unlink, writeFile,
+  access,
+  open,
+  readFile,
+  realpath,
+  unlink,
+  writeFile,
 } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -17,6 +22,13 @@ export async function main(args = process.argv.slice(2)) {
       output: { type: "string", short: "o" },
       format: { type: "string" },
       "idempotency-key": { type: "string" },
+      "remove-background": { type: "string" },
+      "remove-checkerboard": { type: "boolean" },
+      enhance: { type: "string" },
+      palette: { type: "string" },
+      "geometric-snap": { type: "string" },
+      "geometry-snap": { type: "string" },
+      "no-store": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -25,7 +37,7 @@ export async function main(args = process.argv.slice(2)) {
 
   if (values.help || !command) {
     console.log(
-      "Vectali: image vectorization API client\n\nvectali health\nvectali allowance\nvectali convert image.png [--idempotency-key UUID] [-o result.svg|-]\nvectali download CONVERSION_UUID --format svg|pdf|eps|dxf -o result.pdf\n\nConvert saves beside the input as <basename>.svg by default; -o - writes SVG to stdout.\nSet VECTALI_API_KEY for account operations. Health needs no key. Optional VECTALI_BASE_URL. Conversion spends one existing API credit; downloads do not. No automatic retries. Use the same key and image when retrying.",
+      "Vectali: image vectorization API client\n\nvectali health\nvectali allowance\nvectali convert image.png [--idempotency-key UUID] [--remove-background preserve|auto|graphic] [--remove-checkerboard] [--enhance off|auto|clean2x] [--palette COLORS] [--geometric-snap off|standard|cad] [--no-store] [-o result.svg|-]\nvectali download CONVERSION_UUID --format svg|pdf|eps|dxf -o result.pdf\n\nConvert saves beside the input as <basename>.svg by default; -o - writes SVG to stdout.\nSet VECTALI_API_KEY for account operations. Health needs no key. Optional VECTALI_BASE_URL. Conversion spends one existing API credit; downloads do not. No automatic retries. Use the same key and image when retrying.",
     );
 
     return;
@@ -49,9 +61,11 @@ export async function main(args = process.argv.slice(2)) {
       await access(values.output);
       throw new Error("Output already exists; choose another filename.");
     } catch (error) {
-      if (
-        !(error instanceof Error && "code" in error && error.code === "ENOENT")
-      )
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT"
+      ))
         throw error;
     }
   }
@@ -87,6 +101,13 @@ export async function main(args = process.argv.slice(2)) {
         image,
         filename: basename(argument),
         idempotencyKey: key,
+        removeBackground: values["remove-background"],
+        removeCheckerboard: values["remove-checkerboard"],
+        enhance: values.enhance,
+        palette: values.palette,
+        geometricSnap: values["geometric-snap"],
+        geometrySnap: values["geometry-snap"],
+        store: values["no-store"] ? false : undefined,
       });
       if (file) await file.writeFile(result.svg);
       else process.stdout.write(result.svg);

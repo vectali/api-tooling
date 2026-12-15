@@ -50,8 +50,12 @@ public final class VectaliClient {
     }
 
     public Conversion convert(Path image, String idempotencyKey) throws IOException {
+        return convert(image, idempotencyKey, new ConvertOptions());
+    }
+
+    public Conversion convert(Path image, String idempotencyKey, ConvertOptions options) throws IOException {
         try (InputStream stream = Files.newInputStream(image)) {
-            return convert(stream, image.getFileName().toString(), idempotencyKey);
+            return convert(stream, image.getFileName().toString(), idempotencyKey, options);
         }
     }
 
@@ -60,10 +64,21 @@ public final class VectaliClient {
     }
 
     public Conversion convert(byte[] image, String filename, String idempotencyKey) throws IOException {
-        var request = ConvertImageRequest.builder()
+        return convert(image, filename, idempotencyKey, new ConvertOptions());
+    }
+
+    public Conversion convert(byte[] image, String filename, String idempotencyKey, ConvertOptions options) throws IOException {
+        var builder = ConvertImageRequest.builder()
             .image(FileUpload.ofBytes(image, filename, "application/octet-stream"))
-            .idempotencyKey(idempotencyKey == null ? UUID.randomUUID().toString() : idempotencyKey)
-            .build();
+            .idempotencyKey(idempotencyKey == null ? UUID.randomUUID().toString() : idempotencyKey);
+        if (options.removeBackground != null) builder.removeBackground(com.vectali.client.models.ConvertImageRemoveBackground.of(options.removeBackground));
+        if (options.removeCheckerboard != null) builder.removeCheckerboard(com.vectali.client.models.ConvertImageRemoveCheckerboard.of(options.removeCheckerboard.toString()));
+        if (options.enhance != null) builder.enhance(com.vectali.client.models.ConvertImageEnhance.of(options.enhance));
+        if (options.palette != null) builder.palette(options.palette);
+        if (options.geometricSnap != null) builder.geometricSnap(com.vectali.client.models.ConvertImageGeometricSnap.of(options.geometricSnap));
+        if (options.geometrySnap != null) builder.geometrySnap(com.vectali.client.models.ConvertImageGeometrySnap.of(options.geometrySnap));
+        if (options.store != null) builder.store(com.vectali.client.models.ConvertImageStore.of(options.store.toString()));
+        var request = builder.build();
         return send(() -> api.convertImage(request));
     }
 
@@ -72,7 +87,11 @@ public final class VectaliClient {
     }
 
     public Conversion convert(InputStream image, String filename, String idempotencyKey) throws IOException {
-        return convert(image.readAllBytes(), filename, idempotencyKey);
+        return convert(image, filename, idempotencyKey, new ConvertOptions());
+    }
+
+    public Conversion convert(InputStream image, String filename, String idempotencyKey, ConvertOptions options) throws IOException {
+        return convert(image.readAllBytes(), filename, idempotencyKey, options);
     }
 
     public byte[] download(UUID conversionId, String format) throws IOException {

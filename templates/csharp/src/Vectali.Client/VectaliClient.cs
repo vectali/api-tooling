@@ -34,23 +34,32 @@ public sealed class VectaliClient : IDisposable
     public Task<BillingSummary> GetAllowanceAsync(CancellationToken cancellationToken = default) =>
         RequestAsync(() => _api.GetAllowanceAsync(cancellationToken: cancellationToken));
 
-    public async Task<Conversion> ConvertAsync(string path, string? idempotencyKey = null, CancellationToken cancellationToken = default)
+    public async Task<Conversion> ConvertAsync(string path, string? idempotencyKey = null, CancellationToken cancellationToken = default, string? removeBackground = null, string? enhance = null, string? palette = null, string? geometricSnap = null, bool? store = null, bool? removeCheckerboard = null, string? geometrySnap = null)
     {
         using var stream = File.OpenRead(path);
-        return await ConvertAsync(stream, Path.GetFileName(path), idempotencyKey: idempotencyKey, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return await ConvertAsync(stream, Path.GetFileName(path), idempotencyKey: idempotencyKey, cancellationToken: cancellationToken, removeBackground: removeBackground, enhance: enhance, palette: palette, geometricSnap: geometricSnap, store: store, removeCheckerboard: removeCheckerboard, geometrySnap: geometrySnap).ConfigureAwait(false);
     }
 
-    public Task<Conversion> ConvertAsync(byte[] image, string filename = "image.png", string contentType = "application/octet-stream", string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
-        ConvertAsync(new FileUpload(image, filename, contentType), idempotencyKey, cancellationToken);
+    public Task<Conversion> ConvertAsync(byte[] image, string filename = "image.png", string contentType = "application/octet-stream", string? idempotencyKey = null, CancellationToken cancellationToken = default, string? removeBackground = null, string? enhance = null, string? palette = null, string? geometricSnap = null, bool? store = null, bool? removeCheckerboard = null, string? geometrySnap = null) =>
+        ConvertAsync(new FileUpload(image, filename, contentType), idempotencyKey, cancellationToken, removeBackground, enhance, palette, geometricSnap, store, removeCheckerboard, geometrySnap);
 
     /// <summary>The caller retains ownership of the supplied stream.</summary>
-    public Task<Conversion> ConvertAsync(Stream image, string filename = "image.png", string contentType = "application/octet-stream", string? idempotencyKey = null, CancellationToken cancellationToken = default) =>
-        ConvertAsync(new FileUpload(image, filename, contentType), idempotencyKey, cancellationToken);
+    public Task<Conversion> ConvertAsync(Stream image, string filename = "image.png", string contentType = "application/octet-stream", string? idempotencyKey = null, CancellationToken cancellationToken = default, string? removeBackground = null, string? enhance = null, string? palette = null, string? geometricSnap = null, bool? store = null, bool? removeCheckerboard = null, string? geometrySnap = null) =>
+        ConvertAsync(new FileUpload(image, filename, contentType), idempotencyKey, cancellationToken, removeBackground, enhance, palette, geometricSnap, store, removeCheckerboard, geometrySnap);
 
-    private Task<Conversion> ConvertAsync(FileUpload image, string? idempotencyKey, CancellationToken cancellationToken) =>
+    private Task<Conversion> ConvertAsync(FileUpload image, string? idempotencyKey, CancellationToken cancellationToken, string? removeBackground = null, string? enhance = null, string? palette = null, string? geometricSnap = null, bool? store = null, bool? removeCheckerboard = null, string? geometrySnap = null) =>
         RequestAsync(() => _api.ConvertImageAsync(new ConvertImageRequest
         {
-            Body = new ConvertImageRequestBody { Image = image },
+            Body = new ConvertImageRequestBody {
+                Image = image,
+                RemoveBackground = removeBackground is null ? null : new ConvertImageRequestBodyRemoveBackground(removeBackground),
+                Enhance = enhance is null ? null : new ConvertImageRequestBodyEnhance(enhance),
+                Palette = palette,
+                GeometricSnap = geometricSnap is null ? null : new ConvertImageRequestBodyGeometricSnap(geometricSnap),
+                GeometrySnap = geometrySnap is null ? null : new ConvertImageRequestBodyGeometrySnap(geometrySnap),
+                RemoveCheckerboard = removeCheckerboard is null ? null : new ConvertImageRequestBodyRemoveCheckerboard(removeCheckerboard.Value.ToString().ToLowerInvariant()),
+                Store = store is null ? null : new ConvertImageRequestBodyStore(store.Value.ToString().ToLowerInvariant()),
+            },
             IdempotencyKey = idempotencyKey ?? Guid.NewGuid().ToString(),
         }, cancellationToken));
 

@@ -11,10 +11,13 @@ var image=File.ReadAllBytes(path);
 for(int i=0;i<3;i++) {
  using var stream=new MemoryStream(image);
  var result=i==0?await c.ConvertAsync(path,idempotencyKey:"fixture-idempotency-001"):
-  i==1?await c.ConvertAsync(image,"sticker.png",idempotencyKey:"fixture-idempotency-001"):
-  await c.ConvertAsync(stream,"sticker.png",idempotencyKey:"fixture-idempotency-001");
+  i==1?await c.ConvertAsync(image,"sticker.png",idempotencyKey:"fixture-idempotency-001",removeBackground:"graphic",enhance:"clean2x",palette:"#1A2B3C,#FF5500",geometricSnap:"cad",store:true,removeCheckerboard:false):
+  await c.ConvertAsync(stream,"sticker.png",idempotencyKey:"fixture-idempotency-001",enhance:"clean2x",palette:"#1A2B3C,#FF5500",geometrySnap:"standard",store:false,removeCheckerboard:true);
  Check(stream.CanRead);id=result.ConversionId;
  Check(result.Svg.Length > 0 && result.Paths == 1);
+ Check(result.BackgroundPath?.Value == "deterministic_solid" && result.EnhancePath?.Value == "clean2x");
+ Check(result.CheckerboardDetected == false);
+ Check(i == 2 ? result.Stored?.Value == false : result.Stored is null);
  Check(result.ReusedResult == (i > 0));
  Check(result.AllowanceUsedThisCall?.Value == (i == 0 ? "1" : "0"));
 }

@@ -101,6 +101,29 @@ export async function withFixture(userAgent, execute) {
           body.toString("latin1"),
           /name="?image"?; filename="?sticker\.png"?/,
         );
+        const form = await new Response(body, {
+          headers: { "Content-Type": req.headers["content-type"] },
+        }).formData();
+        const options = Object.fromEntries(
+          [...form].filter(([name]) => name !== "image"),
+        );
+        assert.deepEqual(
+          options,
+          conversions === 0
+            ? {}
+            : {
+                ...(conversions === 1
+                  ? {
+                      remove_background: "graphic",
+                      geometric_snap: "cad",
+                      remove_checkerboard: "false",
+                    }
+                  : { geometry_snap: "standard", remove_checkerboard: "true" }),
+                enhance: "clean2x",
+                palette: "#1A2B3C,#FF5500",
+                store: conversions === 1 ? "true" : "false",
+              },
+        );
         conversions++;
         return json(200, {
           svg: '<svg xmlns="http://www.w3.org/2000/svg"/>',
@@ -111,6 +134,10 @@ export async function withFixture(userAgent, execute) {
           optimized_bytes: 41,
           allowance_used_this_call: conversions === 1 ? 1 : 0,
           reused_result: conversions > 1,
+          background_path: "deterministic_solid",
+          enhance_path: "clean2x",
+          checkerboard_detected: false,
+          ...(conversions === 3 ? { stored: false } : {}),
         });
       }
       assert.match(
@@ -170,7 +197,7 @@ export async function withFixture(userAgent, execute) {
         "Unexpected retry",
       );
     console.log(
-      "Verified facade paths/bytes/streams, replay, four binary formats, error diagnostics, no cookies/redirects/retries and zero temporary files.",
+      "Verified facade options, omitted defaults, false storage, response fields, paths/bytes/streams, replay, four binary formats, error diagnostics, no cookies/redirects/retries and zero temporary files.",
     );
   } finally {
     server.closeAllConnections();

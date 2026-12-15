@@ -32,10 +32,24 @@ func main() {
 	check(e == nil)
 	defer stream.Close()
 	for i, image := range []any{os.Getenv("VECTALI_TEST_IMAGE"), data, stream} {
-		v, e := c.Convert(ctx, image, vectali.ConvertOptions{Filename: "sticker.png", IdempotencyKey: "fixture-idempotency-001"})
+		opts := vectali.ConvertOptions{Filename: "sticker.png", IdempotencyKey: "fixture-idempotency-001"}
+		if i > 0 {
+			store, checker := i == 1, i == 2
+			opts.Enhance, opts.Palette, opts.Store, opts.RemoveCheckerboard = "clean2x", "#1A2B3C,#FF5500", &store, &checker
+			if i == 1 {
+				opts.RemoveBackground, opts.GeometricSnap = "graphic", "cad"
+			} else {
+				opts.GeometrySnap = "standard"
+			}
+		}
+		v, e := c.Convert(ctx, image, opts)
 		check(e == nil)
 		id = v.ConversionID
 		check(v.Svg != "" && v.Paths == 1)
+		check(v.BackgroundPath != nil && string(*v.BackgroundPath) == "deterministic_solid")
+		check(v.EnhancePath != nil && string(*v.EnhancePath) == "clean2x")
+		check(v.CheckerboardDetected != nil && !*v.CheckerboardDetected)
+		check((i == 2 && v.Stored != nil && !bool(*v.Stored)) || (i != 2 && v.Stored == nil))
 		check(v.ReusedResult != nil && *v.ReusedResult == (i > 0))
 		used := 0
 		if i == 0 {

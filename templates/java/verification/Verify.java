@@ -1,5 +1,6 @@
 import com.vectali.client.ApiException;
 import com.vectali.client.VectaliClient;
+import com.vectali.client.ConvertOptions;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,9 +20,16 @@ class Verify {
   byte[] image=Files.readAllBytes(Path.of(System.getenv("VECTALI_TEST_IMAGE")));
   for(int i=0;i<3;i++) {
    var stream=new Borrowed(image);
-   var result=i==0?c.convert(Path.of(System.getenv("VECTALI_TEST_IMAGE")),"fixture-idempotency-001"):i==1?c.convert(image,"sticker.png","fixture-idempotency-001"):c.convert(stream,"sticker.png","fixture-idempotency-001");
+   var options=new ConvertOptions();
+   if(i>0) options.enhance("clean2x").palette("#1A2B3C,#FF5500").store(i==1).removeCheckerboard(i==2);
+   if(i==1) options.removeBackground("graphic").geometricSnap("cad");
+   if(i==2) options.geometrySnap("standard");
+   var result=i==0?c.convert(Path.of(System.getenv("VECTALI_TEST_IMAGE")),"fixture-idempotency-001"):i==1?c.convert(image,"sticker.png","fixture-idempotency-001",options):c.convert(stream,"sticker.png","fixture-idempotency-001",options);
    if(i==2) check(stream.available()==0 && !stream.closed);
    id=result.conversionId();check(!result.svg().isEmpty() && result.paths()==1);check(result.reusedResult()==(i>0));
+   check(result.backgroundPath().value().equals("deterministic_solid"));
+   check(result.enhancePath().value().equals("clean2x"));check(Boolean.FALSE.equals(result.checkerboardDetected()));
+   check(i==2?Boolean.FALSE.equals(result.stored()):result.stored()==null);
    check(result.allowanceUsedThisCall().value().toString().equals(Integer.toString(i==0?1:0)));
   }
   for(String format:new String[]{"svg","pdf","eps","dxf"}) {

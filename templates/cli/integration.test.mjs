@@ -59,7 +59,23 @@ test("CLI help, missing key, upload, download, binary and file protection", asyn
       const chunks = [];
 
       for await (const chunk of req) chunks.push(chunk);
-      assert.ok(Buffer.concat(chunks).includes(Buffer.from([0, 127, 255])));
+      const body = Buffer.concat(chunks);
+      assert.ok(body.includes(Buffer.from([0, 127, 255])));
+      const form = await new Response(body, {
+        headers: { "Content-Type": req.headers["content-type"] },
+      }).formData();
+      assert.deepEqual(
+        Object.fromEntries([...form].filter(([name]) => name !== "image")),
+        req.headers["idempotency-key"] === "request-cli-123"
+          ? {
+              remove_background: "graphic",
+              enhance: "clean2x",
+              palette: "#1A2B3C,#FF5500",
+              geometric_snap: "cad",
+              store: "false",
+            }
+          : {},
+      );
       res.setHeader("Content-Type", "application/json");
       res.end(
         JSON.stringify({
@@ -70,6 +86,10 @@ test("CLI help, missing key, upload, download, binary and file protection", asyn
           processing_ms: 2,
           optimized_bytes: 6,
           allowance_used_this_call: 1,
+          background_path: "deterministic_solid",
+          enhance_path: "clean2x",
+          checkerboard_detected: false,
+          stored: false,
         }),
       );
 
@@ -100,12 +120,34 @@ test("CLI help, missing key, upload, download, binary and file protection", asyn
   await writeFile(input, Buffer.from([0, 127, 255]));
 
   const converted = await run(
-    ["convert", input, "--idempotency-key", "request-cli-123", "-o", svg],
+    [
+      "convert",
+      input,
+      "--idempotency-key",
+      "request-cli-123",
+      "--remove-background",
+      "graphic",
+      "--enhance",
+      "clean2x",
+      "--palette",
+      "#1A2B3C,#FF5500",
+      "--geometric-snap",
+      "cad",
+      "--no-store",
+      "-o",
+      svg,
+    ],
     env,
   );
 
   assert.equal(converted.code, 0, converted.stderr);
   assert.equal(JSON.parse(converted.stdout).conversionId, id);
+  assert.equal(JSON.parse(converted.stdout).stored, false);
+  assert.equal(
+    JSON.parse(converted.stdout).backgroundPath,
+    "deterministic_solid",
+  );
+  assert.equal(JSON.parse(converted.stdout).enhancePath, "clean2x");
   assert.equal(await readFile(svg, "utf8"), "<svg/>");
   assert.equal(converted.stderr.includes("test-only"), false);
   assert.equal(
@@ -126,7 +168,23 @@ test("CLI help, missing key, upload, download, binary and file protection", asyn
   );
 
   const repeated = await run(
-    ["convert", input, "--idempotency-key", "request-cli-123", "-o", svg],
+    [
+      "convert",
+      input,
+      "--idempotency-key",
+      "request-cli-123",
+      "--remove-background",
+      "graphic",
+      "--enhance",
+      "clean2x",
+      "--palette",
+      "#1A2B3C,#FF5500",
+      "--geometric-snap",
+      "cad",
+      "--no-store",
+      "-o",
+      svg,
+    ],
     env,
   );
 

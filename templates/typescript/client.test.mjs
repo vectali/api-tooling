@@ -231,7 +231,7 @@ test("published types allow tokenless health and conversion without an idempoten
     `
     import { Vectali, createClient, type ConvertImageRequest, type Conversion, type BillingSummary } from "../../dist/index.js";
     const facade = new Vectali({ apiKey: "test-only", timeoutMs: 260_000 });
-    const converted: Promise<Conversion> = facade.convert(new Uint8Array([1]), { filename: "logo.png", contentType: "image/png" });
+    const converted: Promise<Conversion> = facade.convert(new Uint8Array([1]), { filename: "logo.png", contentType: "image/png", removeBackground: "graphic", enhance: "clean2x", palette: ["#1A2B3C", "#FF5500"] as const, geometricSnap: "cad", store: false });
     facade.convert(new ArrayBuffer(1));
     facade.convert(new File(["x"], "logo.png"));
     const allowance: Promise<BillingSummary> = facade.getAllowance({ signal: new AbortController().signal });
@@ -239,7 +239,7 @@ test("published types allow tokenless health and conversion without an idempoten
     facade.download("123e4567-e89b-42d3-a456-426614174000", "pdf");
     createClient().health();
     createClient({}).health();
-    const request: ConvertImageRequest = { image: new Blob(["x"]) };
+    const request: ConvertImageRequest = { image: new Blob(["x"]), removeBackground: "auto", palette: ["#AABBCC"] as const, enhance: "auto", geometricSnap: "standard", store: false };
     createClient({ token: "test-only" }).convertImage(request);
     createClient({ token: "test-only" }).convertImage({ ...request, idempotencyKey: "retry-key-123" });
   `,
@@ -355,4 +355,65 @@ test("facade timeout aborts requests and accepts tokenless health", async () => 
   });
   await assert.rejects(client.health(), (e) => e.name === "TimeoutError");
   assert.throws(() => new Vectali({ timeoutMs: 0 }), /timeoutMs/);
+});
+
+test("conversion options preserve omitted defaults, palette forms and explicit false", async () => {
+  const expected = [
+    {},
+    {
+      remove_background: "graphic",
+      enhance: "clean2x",
+      palette: "#1A2B3C,#FF5500",
+      geometric_snap: "cad",
+      store: "false",
+    },
+    {
+      remove_checkerboard: "false",
+      geometry_snap: "standard",
+      store: "true",
+      palette: "#1A2B3C,#FF5500",
+    },
+  ];
+  let calls = 0;
+  const client = createClient({
+    token: "test-only",
+    fetch: async (_url, init) => {
+      assert.deepEqual(
+        Object.fromEntries([...init.body].filter(([name]) => name !== "image")),
+        expected[calls++],
+      );
+      return Response.json({
+        conversion_id: id,
+        svg: "<svg/>",
+        format: "svg",
+        paths: 1,
+        processing_ms: 2,
+        optimized_bytes: 6,
+        background_path: "deterministic_solid",
+        enhance_path: "clean2x",
+        checkerboard_detected: false,
+        stored: false,
+      });
+    },
+  });
+  const basic = await client.convertImage({ image: new Blob(["x"]) });
+  assert.equal(basic.backgroundPath, "deterministic_solid");
+  assert.equal(basic.enhancePath, "clean2x");
+  assert.equal(basic.checkerboardDetected, false);
+  assert.equal(basic.stored, false);
+  await client.convertImage({
+    image: new Blob(["x"]),
+    removeBackground: "graphic",
+    enhance: "clean2x",
+    palette: ["#1A2B3C", "#FF5500"],
+    geometricSnap: "cad",
+    store: false,
+  });
+  await client.convert(new Uint8Array([1]), {
+    removeCheckerboard: false,
+    geometrySnap: "standard",
+    store: true,
+    palette: "#1A2B3C,#FF5500",
+  });
+  assert.equal(calls, 3);
 });

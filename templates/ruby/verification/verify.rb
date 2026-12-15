@@ -11,7 +11,12 @@ check(c.health.ok);check(c.get_allowance.free_api_conversions.remaining==2)
 id=nil
 path=Pathname(ENV.fetch('VECTALI_TEST_IMAGE'));image=path.binread;stream=StringIO.new(image)
 [path,image,stream].each_with_index do |input,i|
- result=c.convert(input,filename:'sticker.png',idempotency_key:'fixture-idempotency-001');id=result.conversion_id
+ options=i==0 ? {} : {enhance:'clean2x',palette:'#1A2B3C,#FF5500',store:i==1,remove_checkerboard:i==2}
+ options.merge!(remove_background:'graphic',geometric_snap:'cad') if i==1
+ options[:geometry_snap]='standard' if i==2
+ result=c.convert(input,filename:'sticker.png',idempotency_key:'fixture-idempotency-001',**options);id=result.conversion_id
+ check(result.background_path=='deterministic_solid' && result.enhance_path=='clean2x')
+ check(result.checkerboard_detected==false);check(i==2 ? result.stored==false : result.stored.nil?)
  check(!result.svg.empty? && result.paths == 1)
  check(result.reused_result==(i>0));check(result.allowance_used_this_call==(i==0 ? 1 : 0))
 end

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/vectali/vectali-go/internal/forge"
@@ -88,8 +89,15 @@ func (c *Client) GetAllowance(ctx context.Context) (*BillingSummary, error) {
 }
 
 type ConvertOptions struct {
-	Filename       string
-	IdempotencyKey string
+	Filename           string
+	IdempotencyKey     string
+	RemoveBackground   string
+	RemoveCheckerboard *bool
+	Enhance            string
+	Palette            string
+	GeometricSnap      string
+	GeometrySnap       string
+	Store              *bool
 }
 
 // Convert accepts []byte, an io.Reader, or a filesystem path string.
@@ -150,13 +158,37 @@ func (c *Client) Convert(ctx context.Context, image any, options ...ConvertOptio
 		Body: forge.ConvertImageBody{Image: forge.File{
 			Filename: name,
 			Contents: &uploadReader{reader: buffered, remaining: maxImageBytes},
-		}},
+		},
+			RemoveBackground:   optionalString[forge.ConvertImageBodyRemoveBackground](opts.RemoveBackground),
+			Enhance:            optionalString[forge.ConvertImageBodyEnhance](opts.Enhance),
+			Palette:            optionalString[string](opts.Palette),
+			GeometricSnap:      optionalString[forge.ConvertImageBodyGeometricSnap](opts.GeometricSnap),
+			GeometrySnap:       optionalString[forge.ConvertImageBodyGeometrySnap](opts.GeometrySnap),
+			RemoveCheckerboard: optionalBool[forge.ConvertImageBodyRemoveCheckerboard](opts.RemoveCheckerboard),
+			Store:              optionalBool[forge.ConvertImageBodyStore](opts.Store),
+		},
 		IdempotencyKey: &opts.IdempotencyKey,
 	})
 	if err != nil {
 		return nil, responseError(err)
 	}
 	return &value, nil
+}
+
+func optionalString[T ~string](value string) *T {
+	if value == "" {
+		return nil
+	}
+	converted := T(value)
+	return &converted
+}
+
+func optionalBool[T ~string](value *bool) *T {
+	if value == nil {
+		return nil
+	}
+	converted := T(strconv.FormatBool(*value))
+	return &converted
 }
 
 var errImageSize = fmt.Errorf("image must contain 1 to %d bytes", maxImageBytes)

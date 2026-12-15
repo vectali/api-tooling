@@ -38,7 +38,7 @@ final class Client
     }
 
     /** @param string|resource|\SplFileObject $image Bytes, a path, or a borrowed binary stream. */
-    public function convert($image, ?string $filename = null, ?string $idempotencyKey = null): Conversion
+    public function convert($image, ?string $filename = null, ?string $idempotencyKey = null, ?string $removeBackground = null, ?string $enhance = null, ?string $palette = null, ?string $geometricSnap = null, ?bool $store = null, ?bool $removeCheckerboard = null, ?string $geometrySnap = null): Conversion
     {
         if (is_string($image) && strlen($image) < 4096 && !str_contains($image, "\0") && is_file($image)) {
             $image = new \SplFileObject($image, 'rb');
@@ -60,14 +60,23 @@ final class Client
         }
 
         return $this->api->convertImage(new ConvertImageRequest(
-            body: new ConvertImageBody($upload),
+            body: new ConvertImageBody(
+                image: $upload,
+                removeBackground: $removeBackground === null ? null : \Vectali\Models\ConvertImageBodyRemoveBackground::from($removeBackground),
+                enhance: $enhance === null ? null : \Vectali\Models\ConvertImageBodyEnhance::from($enhance),
+                palette: $palette,
+                geometricSnap: $geometricSnap === null ? null : \Vectali\Models\ConvertImageBodyGeometricSnap::from($geometricSnap),
+                geometrySnap: $geometrySnap === null ? null : \Vectali\Models\ConvertImageBodyGeometrySnap::from($geometrySnap),
+                removeCheckerboard: $removeCheckerboard === null ? null : \Vectali\Models\ConvertImageBodyRemoveCheckerboard::from(($removeCheckerboard ? 'true' : 'false')),
+                store: $store === null ? null : \Vectali\Models\ConvertImageBodyStore::from(($store ? 'true' : 'false')),
+            ),
             idempotencyKey: $idempotencyKey ?? bin2hex(random_bytes(16)),
         ));
     }
 
-    public function convertImage($image, ?string $filename = null, ?string $idempotencyKey = null): Conversion
+    public function convertImage($image, ?string $filename = null, ?string $idempotencyKey = null, ?string $removeBackground = null, ?string $enhance = null, ?string $palette = null, ?string $geometricSnap = null, ?bool $store = null, ?bool $removeCheckerboard = null, ?string $geometrySnap = null): Conversion
     {
-        return $this->convert($image, $filename, $idempotencyKey);
+        return $this->convert($image, $filename, $idempotencyKey, $removeBackground, $enhance, $palette, $geometricSnap, $store, $removeCheckerboard, $geometrySnap);
     }
 
     public function download(string $conversionId, string $format = 'svg'): string

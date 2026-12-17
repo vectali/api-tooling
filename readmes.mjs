@@ -15,17 +15,23 @@ export const logoBanner = `<a href="https://vectali.com">
 </a>
 `;
 
-const LIMITS_TABLE = `## Limits & Billing
+const PRICING_AND_LIMITS = `## Pricing
 
-| Limit | Value |
-| --- | --- |
-| Input formats | PNG, JPG, GIF, BMP, WebP |
-| Output formats | SVG, PDF, EPS, DXF |
-| Max file size | 10 MiB |
-| Max resolution | 4,000,000 pixels (4096 px max per side) |
-| Billing | 3 free hosted trial conversions included; 1 credit per successful conversion, downloads are free |
+Every verified account includes **3 free lifetime hosted trial conversions**. No credit card required.
 
-- **Idempotent retries:** Every conversion accepts an \`Idempotency-Key\` (auto-generated UUID v4 if omitted). Reuse the same key and image bytes after an uncertain network error to avoid double-charging.
+[Monthly API plans](https://vectali.com/pricing/#api) range from **$19/month for 500 conversions** (about $0.038 per image) to **$1,199/month for 100,000 conversions** (about $0.012 per image). These rates assume you use the full monthly allowance. The REST API, SDKs, CLI, and MCP share one allowance.
+
+One credit covers one successful new conversion. Failed conversions use no credits. Stored conversions include **SVG, PDF, EPS, and DXF** downloads. With \`store=false\`, you get the SVG immediately and cannot download any format later.
+
+## Image limits
+
+The hosted API and remote MCP accept PNG, JPG, GIF, BMP, and WebP files up to **10 MiB**, **36 MP**, and **8,192 px per side**. If an image exceeds **4 MP** or **4,096 px per side**, the service automatically resizes it to fit both limits before tracing.`;
+
+const API_DETAILS = `${PRICING_AND_LIMITS}
+
+## Requests and retries
+
+- **Idempotent retries:** Every conversion accepts an \`Idempotency-Key\` (auto-generated UUID v4 if omitted). For stored conversions, retry with the same key, image bytes, and cleanup options to recover the result without using another credit.
 - **No automatic retries:** Failed requests raise a structured error with HTTP status, \`X-Vectali-Request-Id\`, and \`Retry-After\`.
 - **Server-side only:** Keep \`VECTALI_API_KEY\` in server environment variables, never in browser code, prompts, or Git.
 - **Safe transport defaults:** 260-second timeout, redirects disabled, and cookies ignored.
@@ -60,7 +66,7 @@ Authorization: Bearer YOUR_VECTALI_API_KEY
 
 \`GET /health\` is public and requires no credentials.
 
-${LIMITS_TABLE}
+${API_DETAILS}
 ## Official SDKs & Tooling
 
 - **TypeScript / Node.js:** [vectali/vectali-typescript](https://github.com/vectali/vectali-typescript)
@@ -91,8 +97,6 @@ ${LINKS}
 npm install @vectali/sdk
 \`\`\`
 
-> Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
-
 ## Quickstart
 
 ${examples.typescript}
@@ -110,7 +114,7 @@ ${examples.typescript}
 - Failed requests throw \`ApiError\` with \`status\`, \`details\`, and response headers (\`X-Vectali-Request-Id\`, \`Retry-After\`).
 - Results use camelCase (\`conversionId\`, \`allowanceUsedThisCall\`). Use \`createClient\` as a factory or call \`client.convertImage\` and \`client.getVector\` with request objects.
 
-${LIMITS_TABLE}
+${API_DETAILS}
 ---
 
 Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali/api-tooling) (\`v${version}\`).
@@ -129,8 +133,6 @@ ${LINKS}
 pip install vectali
 \`\`\`
 
-> Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
-
 ## Quickstart
 
 ${examples.python}
@@ -147,7 +149,7 @@ ${examples.python}
 - \`VectaliError\` exposes \`status\`, \`details\`, \`request_id\`, and \`retry_after\`.
 - Borrowed binary streams passed to \`convert_image\` are never closed by the SDK.
 
-${LIMITS_TABLE}
+${API_DETAILS}
 ---
 
 Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali/api-tooling) (\`v${version}\`).
@@ -178,10 +180,13 @@ npm i -g @vectali/cli
 | \`convert <file> [-o path] [--idempotency-key key]\` | Saves SVG beside the input by default. Use \`-o -\` for SVG on stdout and metadata on stderr. |
 | \`download <id> --format <format> -o <path>\` | Downloads SVG, PDF, EPS, or DXF from a saved conversion without using a credit. |
 
-## Limits and idempotency
+${PRICING_AND_LIMITS}
 
-- Each account includes **3 free hosted API trial conversions**. Images can be up to **10 MiB** and **4 MP** (4,096 pixels per side).
-- The CLI prints the \`Idempotency-Key\` before uploading. After an interrupted upload, retry with \`--idempotency-key\` using that same key and the same image bytes.
+## Storage and retries
+
+Use \`vectali convert logo.png --no-store\` to save the SVG locally without storing the conversion on Vectali.
+
+The CLI prints the \`Idempotency-Key\` before uploading. For stored conversions, retry an interrupted upload with \`--idempotency-key\` using the same key, image bytes, and cleanup options.
 
 Licensed under [Apache-2.0](./LICENSE).
 `;
@@ -235,7 +240,7 @@ The server requires \`VECTALI_API_KEY\` in its environment at startup. Set \`VEC
 - Base64 payloads are capped at 13,981,016 characters (10 MiB decoded).
 - Never fetches arbitrary URLs, never purchases plans, and never modifies billing.
 
-${LIMITS_TABLE}
+${API_DETAILS}
 ---
 
 Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali/api-tooling) (\`v${version}\`).
@@ -254,8 +259,6 @@ ${LINKS}
 go get github.com/vectali/vectali-go@v${version}
 \`\`\`
 
-> Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
-
 ## Quickstart
 
 ${examples.go}
@@ -267,7 +270,7 @@ ${examples.go}
 - \`client.GetAllowance(ctx)\` and \`client.Health(ctx)\` inspect account credits and public API health.
 - Configure \`vectali.WithBaseURL(...)\` and \`vectali.WithTimeout(...)\` on \`NewClient\`. Failures return \`ResponseError\` with the HTTP response preserved.
 
-${LIMITS_TABLE}
+${API_DETAILS}
 ---
 
 Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali/api-tooling) (\`v${version}\`).
@@ -292,8 +295,6 @@ Add the Maven Central artifact to your project.
 </dependency>
 \`\`\`
 
-> Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
-
 ## Quickstart
 
 ${examples.java}
@@ -305,7 +306,7 @@ ${examples.java}
 - \`client.getAllowance()\` and \`client.health()\` inspect credits and public API status.
 - Optional constructors configure custom base URL and timeout. Failures throw \`ApiException\` with HTTP status and response headers.
 
-${LIMITS_TABLE}
+${API_DETAILS}
 ---
 
 Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali/api-tooling) (\`v${version}\`).
@@ -324,8 +325,6 @@ ${LINKS}
 dotnet add package Vectali.Client --version ${version}
 \`\`\`
 
-> Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
-
 ## Quickstart
 
 ${examples.csharp}
@@ -337,7 +336,7 @@ ${examples.csharp}
 - \`GetAllowanceAsync()\` and \`HealthAsync()\` inspect credits and public API status.
 - Failures throw \`VectaliException\` with HTTP status, response headers, and response body.
 
-${LIMITS_TABLE}
+${API_DETAILS}
 ---
 
 Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali/api-tooling) (\`v${version}\`).
@@ -356,8 +355,6 @@ ${LINKS}
 composer require vectali/vectali
 \`\`\`
 
-> Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
-
 ## Quickstart
 
 ${examples.php}
@@ -369,7 +366,7 @@ ${examples.php}
 - \`$client->getAllowance()\` and \`$client->health()\` inspect credits and public API status.
 - Optional constructor arguments set \`baseUrl\` and \`timeout\`. Failures throw \`ApiException\` with status, headers, and response body.
 
-${LIMITS_TABLE}
+${API_DETAILS}
 ---
 
 Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali/api-tooling) (\`v${version}\`).
@@ -388,8 +385,6 @@ ${LINKS}
 gem install vectali
 \`\`\`
 
-> Every Vectali account includes **3 free hosted API trial conversions** so you can test end-to-end before choosing a plan.
-
 ## Quickstart
 
 ${examples.ruby}
@@ -401,7 +396,7 @@ ${examples.ruby}
 - \`client.get_allowance\` and \`client.health\` inspect credits and public API status.
 - Optional \`base_url:\` and \`timeout:\` constructor keyword arguments configure transport. Failures raise \`ApiError\` with status and response headers.
 
-${LIMITS_TABLE}
+${API_DETAILS}
 ---
 
 Apache-2.0 · Source & tests in [vectali/api-tooling](https://github.com/vectali/api-tooling) (\`v${version}\`).

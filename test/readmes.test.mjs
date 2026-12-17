@@ -13,6 +13,21 @@ for (const target of Object.keys(registry)) {
       ));
     assert.doesNotMatch(readme, /\u2014/);
   });
+
+  test(`${target} README distinguishes upload limits, tracing limits and billing`, () => {
+    const readme = renderReadme(target, "0.5.0");
+    for (const term of [
+      "## Pricing",
+      "https://vectali.com/pricing/#api",
+      "3 free lifetime hosted trial conversions",
+      "$19/month for 500 conversions",
+      "$1,199/month for 100,000 conversions",
+      "store=false",
+    ]) assert.ok(readme.includes(term), term);
+    assert.match(readme, /10 MiB.*36 MP.*8,192 px per side/);
+    assert.match(readme, /4 MP.*4,096 px per side.*resizes.*before tracing/);
+    assert.doesNotMatch(readme, /Max resolution \| 4,000,000/);
+  });
 }
 
 const sdkExamples = {
